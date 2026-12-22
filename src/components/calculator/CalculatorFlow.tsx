@@ -80,7 +80,7 @@ export default function CalculatorFlow() {
         <div className="fixed inset-0 bg-black/30 z-0" aria-hidden="true" />
 
         {/* Calculator card centered on map */}
-        <div className="relative z-10 flex items-start justify-center min-h-screen pt-8 pb-16 px-4">
+        <div className="relative z-10 flex items-start justify-center min-h-screen pt-20 pb-16 px-4">
           <div className="calculator-card w-full max-w-lg">
             {renderStep()}
           </div>
@@ -91,7 +91,7 @@ export default function CalculatorFlow() {
 
   // ── Standard calculator card ───────────────────────────────────────────────
   return (
-    <div className="min-h-screen bg-gray-100 flex items-start justify-center py-8 px-4">
+    <div className="min-h-screen bg-gray-100 flex items-start justify-center pt-20 pb-8 px-4">
       <div className="calculator-card w-full max-w-lg">
         {renderStep()}
       </div>

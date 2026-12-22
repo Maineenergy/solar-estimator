@@ -9,9 +9,9 @@ import Footer from '@/components/layout/Footer';
 const inter = Inter({ subsets: ['latin'] });
 
 export const metadata: Metadata = {
-  title: `Solar Estimator: System Size & Prices of Solar Pros Near You | ${BRAND.name}`,
-  description: `Get a free solar estimate in under 60 seconds. See how much solar could save you on your electric bill. ${BRAND.estimateCount} online estimates since ${BRAND.estimateSince}!`,
-  keywords: 'solar estimate, solar calculator, solar panels cost, solar savings, solar installers',
+  title: `Maine Solar Calculator: Price, Savings and Payback | ${BRAND.name}`,
+  description: `Find your roof on the map and see a price range, savings and payback for solar on your Maine home. From ${BRAND.company} in Buxton.`,
+  keywords: 'maine solar calculator, solar cost maine, solar panels maine, solar savings maine',
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
@@ -25,12 +25,11 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             __html: JSON.stringify({
               '@context': 'https://schema.org',
               '@type': 'LocalBusiness',
-              name: BRAND.name,
+              name: BRAND.company,
               telephone: BRAND.phone,
               email: BRAND.email,
               address: {
                 '@type': 'PostalAddress',
-                streetAddress: '1341 Long Plains Rd',
                 addressLocality: 'Buxton',
                 addressRegion: 'ME',
                 postalCode: '04093',

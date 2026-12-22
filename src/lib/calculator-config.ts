@@ -1,16 +1,12 @@
 // ─── Brand Config ──────────────────────────────────────────────────────────
-// Replace these with your actual brand values during rebrand
 export const BRAND = {
-  name: 'Energy Experts',
+  name: 'Solar in Maine',
+  company: 'Maine Energy Experts',
   tagline: 'Electric Bill Rising? See How Much Solar Could Save You!',
-  subTagline: 'Receive a custom estimate in under 60 seconds',
-  phone: '(844) 442-5029',
+  subTagline: 'Find your roof on the map and get a price range for your Maine home',
+  // Same number as maineenergyexperts.com
+  phone: '(207) 331-4957',
   email: 'info@energyexperts.me',
-  address: '1341 Long Plains Rd, Buxton, ME 04093',
-  googleReviewCount: '408',
-  googleRating: '4.8',
-  estimateCount: '3,372,403',
-  estimateSince: '2008',
   ctaLabel: 'Calculate Cost',
 };
 
@@ -91,5 +87,6 @@ export const SYSTEM_TYPES = [
   { id: 'Solar with battery storage', label: 'Solar with battery storage', emoji: '🔋' },
 ];
 
-// ─── TCPA Disclaimer ─────────────────────────────────────────────────────────
-export const TCPA_TEXT = `By clicking the "Continue" button you agree to our Terms and Privacy Policy and authorize ${BRAND.name} or our chosen solar installers to use the phone number/s entered. Some installers may use auto-dialers, send automated text messages, AI generative voice, or AI generative SMS/MMS. If they cannot contact you these may result in charges to you. You consent to receiving these communications even if the phone number entered above is on the "Do Not Call" register. All information is collected and used in accordance with our Privacy Policy and our Terms and Conditions. In addition, by clicking "Continue" you also consent to phone calls from the above-mentioned Solar Installers being recorded by ${BRAND.name} for training and quality assurance purposes. You may opt out of future contact at any time and your consent is not a requirement for any purchase.`;
+// ─── Text and call consent ───────────────────────────────────────────────────
+// Shown next to an unticked box, and saved with the lead only when it is ticked.
+export const CONSENT_TEXT = `Yes, ${BRAND.company} may text and call me at this number about solar, including with automated messages. Message and data rates may apply. Reply STOP to opt out. I can see my numbers and buy without checking this.`;

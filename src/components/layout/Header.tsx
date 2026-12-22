@@ -25,18 +25,8 @@ export default function Header() {
           <span className="font-bold text-[#1E3A5F] text-lg tracking-tight">{BRAND.name}</span>
         </a>
 
-        {/* Counter */}
         <div className="text-sm text-gray-600 hidden sm:block">
-          <span className="font-bold text-[#F97316]">{BRAND.estimateCount}</span>
-          {' '}online estimates since {BRAND.estimateSince}!
-        </div>
-
-        {/* Trust badge — placeholder for DOE/SunShot or similar */}
-        <div className="hidden md:flex items-center gap-1.5 text-xs text-gray-500 border border-gray-200 rounded px-2 py-1">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="w-4 h-4 text-[#F97316]">
-            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
-          </svg>
-          <span className="font-medium">Verified &amp; Trusted</span>
+          From <span className="font-bold text-[#F97316]">{BRAND.company}</span> in Buxton
         </div>
       </div>
     </header>

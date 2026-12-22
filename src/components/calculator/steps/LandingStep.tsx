@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { useCalculator } from '@/context/CalculatorContext';
 import { BRAND } from '@/lib/calculator-config';
+import { isMaineZip } from '@/lib/estimate';
 
 export default function LandingStep() {
   const { updateData, setStep } = useCalculator();
@@ -13,6 +14,10 @@ export default function LandingStep() {
     const trimmed = zip.trim();
     if (!/^\d{5}$/.test(trimmed)) {
       setError('Please enter a valid 5-digit zip code.');
+      return;
+    }
+    if (!isMaineZip(trimmed)) {
+      setError('This calculator only covers Maine. Please enter a Maine zip code.');
       return;
     }
     setError('');
@@ -77,34 +82,9 @@ export default function LandingStep() {
           <p className="text-red-300 text-sm mt-2">{error}</p>
         )}
 
-        {/* Trust elements */}
-        <div className="flex flex-col sm:flex-row items-center justify-between w-full max-w-md mt-10 gap-4">
-          {/* Google Reviews */}
-          <div className="flex flex-col items-start text-left">
-            <p className="text-white font-semibold text-sm">Our Google Reviews</p>
-            <div className="flex items-center gap-1 mt-0.5">
-              {[1, 2, 3, 4, 5].map((s) => (
-                <svg key={s} viewBox="0 0 24 24" fill="#FBBF24" className="w-4 h-4">
-                  <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
-                </svg>
-              ))}
-              <span className="text-white font-bold text-sm ml-1">{BRAND.googleRating}</span>
-            </div>
-            <p className="text-white/60 text-xs mt-0.5">from {BRAND.googleReviewCount} reviews</p>
-          </div>
-
-          {/* Verified badge */}
-          <div className="flex items-center gap-2 text-white/80 text-sm">
-            <div className="w-6 h-6 rounded-full bg-white/20 flex items-center justify-center flex-shrink-0">
-              <svg viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2.5" className="w-3.5 h-3.5">
-                <polyline points="20 6 9 17 4 12" />
-              </svg>
-            </div>
-            <span>
-              Verified business on <strong>facebook</strong> &amp; <strong>Google</strong>
-            </span>
-          </div>
-        </div>
+        <p className="text-white/80 text-sm mt-10">
+          Run by {BRAND.company}, a local installer in Buxton. One company contacts you, not a list of installers.
+        </p>
       </div>
     </div>
   );

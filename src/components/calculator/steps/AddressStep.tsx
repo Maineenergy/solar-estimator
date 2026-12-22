@@ -10,6 +10,7 @@ declare global {
   interface Window {
     google: any;
     initAddressMap?: () => void;
+    gm_authFailure?: () => void;
   }
 }
 
@@ -18,35 +19,46 @@ export default function AddressStep() {
   const [inputValue, setInputValue] = useState(data.address || '');
   const [error, setError] = useState('');
   const [placeSelected, setPlaceSelected] = useState(!!data.address);
+  const [mapFailed, setMapFailed] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const autocompleteRef = useRef<any>(null);
   const mapRef = useRef<HTMLDivElement>(null);
   const mapInstanceRef = useRef<any>(null);
 
   useEffect(() => {
-    if (typeof window === 'undefined') return;
+    // Google calls gm_authFailure when the key is refused
+    window.gm_authFailure = () => setMapFailed(true);
+    const timer = setTimeout(() => {
+      if (!window.google?.maps) setMapFailed(true);
+    }, 8000);
+    const stop = () => {
+      clearTimeout(timer);
+      window.initAddressMap = () => {};
+    };
     if (window.google?.maps) {
       initAll();
-      return;
+      return stop;
     }
     // Reuse an existing script tag if already loading
     const existing = document.querySelector('script[data-google-maps]');
     if (existing) {
       window.initAddressMap = initAll;
-      return;
+      return stop;
     }
     window.initAddressMap = initAll;
     const script = document.createElement('script');
     script.src = `https://maps.googleapis.com/maps/api/js?key=${GOOGLE_MAPS_CONFIG.apiKey}&libraries=places&callback=initAddressMap`;
     script.async = true;
+    script.onerror = () => setMapFailed(true);
     script.defer = true;
     script.dataset.googleMaps = 'true';
     document.head.appendChild(script);
-    return () => { window.initAddressMap = () => {}; };
+    return stop;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   function initAll() {
+    setMapFailed(false);
     initMap();
     initAutocomplete();
   }
@@ -118,10 +130,17 @@ export default function AddressStep() {
               setError('');
             }}
             placeholder="Enter address"
+            aria-label="Address"
             className="w-full bg-white rounded-lg px-4 py-3 text-gray-900 text-sm shadow-lg focus:outline-none focus:ring-2 focus:ring-[#F97316] border-0"
           />
         </div>
       </div>
+
+      {mapFailed && (
+        <p className="text-sm text-gray-600 mb-2">
+          The map isn&apos;t loading right now. Type your address and keep going.
+        </p>
+      )}
 
       {error && (
         <div className="bg-red-50 border border-red-200 rounded-lg px-4 py-3 text-sm text-red-700 mb-2">
@@ -132,6 +151,16 @@ export default function AddressStep() {
       <StepNav
         onBack={goBack}
         onNext={() => {
+          if (mapFailed) {
+            // No map, so take the typed address and skip the pin
+            if (inputValue.trim().length < 5) {
+              setError('Please enter your street address.');
+              return;
+            }
+            updateData({ address: inputValue.trim(), lat: 0, lng: 0 });
+            setStep('building-type');
+            return;
+          }
           if (!placeSelected || !data.address) {
             setError('Please select an address from the dropdown.');
             return;

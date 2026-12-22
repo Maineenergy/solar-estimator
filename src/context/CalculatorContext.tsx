@@ -1,7 +1,8 @@
 'use client';
 
-import React, { createContext, useContext, useState, useCallback } from 'react';
+import React, { createContext, useContext, useState, useCallback, useEffect } from 'react';
 import { CalculatorData, CalculatorStep } from '@/types/calculator';
+import { rememberAdClick } from '@/lib/ad-click';
 
 interface CalculatorContextValue {
   step: CalculatorStep;
@@ -33,6 +34,8 @@ const defaultData: CalculatorData = {
   isOwner: true,
   email: '',
   phone: '',
+  textConsent: false,
+  leadSaved: false,
 };
 
 // Step history for back navigation
@@ -63,6 +66,8 @@ export function CalculatorProvider({ children }: { children: React.ReactNode }) 
   const [step, setStepState] = useState<CalculatorStep>('landing');
   const [data, setData] = useState<CalculatorData>(defaultData);
   const [mapCenter, setMapCenter] = useState<{ lat: number; lng: number } | null>(null);
+
+  useEffect(() => rememberAdClick(), []);
 
   const setStep = useCallback((newStep: CalculatorStep) => {
     setStepState(newStep);

@@ -2,12 +2,14 @@
 
 import { useState } from 'react';
 import { useCalculator } from '@/context/CalculatorContext';
-import { BRAND, TCPA_TEXT } from '@/lib/calculator-config';
+import { CONSENT_TEXT } from '@/lib/calculator-config';
+import { getAdClick } from '@/lib/ad-click';
 import ProgressBar from '../ProgressBar';
 import StepNav from '../StepNav';
 
 function formatPhone(value: string): string {
-  const digits = value.replace(/\D/g, '').slice(0, 10);
+  // Autofill often adds a leading 1 or +1
+  const digits = value.replace(/\D/g, '').replace(/^1/, '').slice(0, 10);
   if (digits.length <= 3) return digits;
   if (digits.length <= 6) return `(${digits.slice(0, 3)}) ${digits.slice(3)}`;
   return `(${digits.slice(0, 3)}) ${digits.slice(3, 6)}-${digits.slice(6)}`;
@@ -17,27 +19,30 @@ export default function PhoneStep() {
   const { data, updateData, setStep } = useCalculator();
   const [error, setError] = useState<string>('');
   const [loading, setLoading] = useState(false);
-
-  const rawDigits = data.phone.replace(/\D/g, '');
-
-  const validate = () => {
-    if (!data.phone.trim()) {
-      setError('Phone number is required');
-      return false;
-    }
-    if (rawDigits.length < 10) {
-      setError('Please enter a valid 10-digit phone number');
-      return false;
-    }
-    setError('');
-    return true;
-  };
+  const [website, setWebsite] = useState('');
 
   const handleSubmit = async () => {
-    if (!validate()) return;
+    if (loading) return;
+    if (data.phone.replace(/\D/g, '').length !== 10) {
+      setError('Please enter a valid 10-digit phone number');
+      return;
+    }
+    setError('');
     setLoading(true);
-    // Simulate submission delay
-    await new Promise((r) => setTimeout(r, 1200));
+
+    let leadSaved = false;
+    try {
+      const response = await fetch('/api/lead', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...getAdClick(), ...data, website }),
+      });
+      leadSaved = response.ok;
+    } catch {
+      // The results page tells the visitor to call when the lead didn't go through.
+    }
+
+    updateData({ leadSaved });
     setLoading(false);
     setStep('results');
   };
@@ -52,10 +57,14 @@ export default function PhoneStep() {
         <input
           type="tel"
           placeholder="(555) 555-5555"
+          aria-label="Phone number"
           value={data.phone}
           onChange={(e) => {
             updateData({ phone: formatPhone(e.target.value) });
             if (error) setError('');
+          }}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') handleSubmit();
           }}
           className={`input-field ${error ? 'ring-2 ring-red-400' : ''}`}
           autoFocus
@@ -65,16 +74,34 @@ export default function PhoneStep() {
         {error && <p className="text-red-500 text-xs mt-1">{error}</p>}
       </div>
 
-      <StepNav
-        showBack={false}
-        onNext={handleSubmit}
-        nextLabel="Continue"
-        loading={loading}
+      {/* Hidden from people. Bots fill it in, and the server then ignores the form. */}
+      <input
+        type="text"
+        name="website"
+        value={website}
+        onChange={(e) => setWebsite(e.target.value)}
+        tabIndex={-1}
+        autoComplete="off"
+        aria-hidden="true"
+        className="hidden"
       />
 
-      {/* TCPA Disclosure */}
-      <p className="text-[10px] text-gray-400 leading-relaxed mt-4">
-        {TCPA_TEXT}
+      <label className="flex items-start gap-3 mt-4 cursor-pointer">
+        <input
+          type="checkbox"
+          checked={data.textConsent}
+          onChange={(e) => updateData({ textConsent: e.target.checked })}
+          className="mt-1 w-4 h-4 rounded accent-[#F97316] flex-shrink-0"
+        />
+        <span className="text-xs text-gray-600 leading-relaxed">{CONSENT_TEXT}</span>
+      </label>
+
+      <StepNav showBack={false} onNext={handleSubmit} nextLabel="See my estimate" loading={loading} />
+
+      <p className="text-xs text-gray-500 leading-relaxed mt-4">
+        See our{' '}
+        <a href="/privacy" target="_blank" className="underline">Privacy Policy</a> and{' '}
+        <a href="/terms" target="_blank" className="underline">Terms</a>.
       </p>
     </div>
   );

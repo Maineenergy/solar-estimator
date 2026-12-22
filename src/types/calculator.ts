@@ -38,6 +38,8 @@ export interface CalculatorData {
   isOwner: boolean;
   email: string;
   phone: string;
+  textConsent: boolean;
+  leadSaved: boolean;
 }
 
 export interface UtilityOption {

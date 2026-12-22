@@ -8,45 +8,14 @@ interface Utility {
   abbr: string;
 }
 
-function getUtilitiesForZip(zip: string): Utility[] {
-  // Maine ZIP codes start with 039-049
-  if (zip.startsWith('04') || zip.startsWith('039')) {
-    return [
-      { id: 'Central Maine Power', name: 'Central Maine Power (CMP)', abbr: 'CMP' },
-      { id: 'Versant Power', name: 'Versant Power', abbr: 'VERSANT' },
-      { id: 'OTHER', name: 'Other', abbr: 'OTHER' },
-    ];
-  }
-
-  // California
-  if (zip.startsWith('9')) {
-    return [
-      { id: 'LADWP', name: 'LADWP (City of Los Angeles)', abbr: 'LA DWP' },
-      { id: 'SCE', name: 'Southern California Edison Co', abbr: 'SCE' },
-      { id: 'OTHER', name: 'Other', abbr: 'OTHER' },
-    ];
-  }
-
-  // Texas
-  if (zip.startsWith('7')) {
-    return [
-      { id: 'ONCOR', name: 'Oncor Electric', abbr: 'ONCOR' },
-      { id: 'RELIANT', name: 'Reliant Energy', abbr: 'RELIANT' },
-      { id: 'OTHER', name: 'Other', abbr: 'OTHER' },
-    ];
-  }
-
-  // Default — show CMP and Versant since this is a Maine-focused service
-  return [
-    { id: 'Central Maine Power', name: 'Central Maine Power (CMP)', abbr: 'CMP' },
-    { id: 'Versant Power', name: 'Versant Power', abbr: 'VERSANT' },
-    { id: 'OTHER', name: 'Other', abbr: 'OTHER' },
-  ];
-}
+const UTILITIES: Utility[] = [
+  { id: 'Central Maine Power', name: 'Central Maine Power (CMP)', abbr: 'CMP' },
+  { id: 'Versant Power', name: 'Versant Power', abbr: 'VERSANT' },
+  { id: 'OTHER', name: 'Other', abbr: 'OTHER' },
+];
 
 export default function UtilityStep() {
   const { data, updateData, setStep, goBack } = useCalculator();
-  const utilities = getUtilitiesForZip(data.zip || '');
 
   const handleSelect = (id: string, name: string) => {
     updateData({ utility: id, utilityLabel: name });
@@ -57,7 +26,7 @@ export default function UtilityStep() {
     <div className="step-enter">
       <h2 className="step-title">Select your utility provider</h2>
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mt-2">
-        {utilities.map((u) => (
+        {UTILITIES.map((u) => (
           <button
             key={u.id}
             type="button"

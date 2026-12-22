@@ -31,27 +31,20 @@ export default function Footer() {
           {/* Nav links */}
           <nav className="flex flex-wrap justify-center gap-x-5 gap-y-2 text-xs text-gray-500">
             <a href="/about" className="hover:text-gray-800 transition-colors">About Us</a>
-            <a href="/why-us" className="hover:text-gray-800 transition-colors">Why {BRAND.name}</a>
             <a href="/accuracy" className="hover:text-gray-800 transition-colors">Calculation Accuracy</a>
-            <a href="/experts" className="hover:text-gray-800 transition-colors">Our Experts</a>
             <a href="/contact" className="hover:text-gray-800 transition-colors">Contact Us</a>
             <a href={`tel:${BRAND.phone}`} className="hover:text-gray-800 transition-colors">Ph {BRAND.phone}</a>
-            <a href="/faqs" className="hover:text-gray-800 transition-colors">FAQs</a>
-            <a href="/careers" className="hover:text-gray-800 transition-colors">Careers</a>
-            <a href="/press" className="hover:text-gray-800 transition-colors">Press</a>
           </nav>
         </div>
 
         {/* Legal links */}
         <div className="flex flex-wrap justify-center gap-x-4 gap-y-2 mt-4 text-xs text-gray-400">
           <a href="/privacy" className="hover:text-gray-600 transition-colors">Privacy Policy</a>
-          <a href="/privacy#personal-data" className="hover:text-gray-600 transition-colors">Do not sell my details</a>
           <a href="/terms" className="hover:text-gray-600 transition-colors">Terms &amp; Conditions</a>
-          <a href="/sitemap" className="hover:text-gray-600 transition-colors">Sitemap</a>
         </div>
 
         <p className="text-center text-xs text-gray-400 mt-4">
-          Copyright © 2012 – {new Date().getFullYear()} {BRAND.name}. All Rights Reserved.
+          © {new Date().getFullYear()} {BRAND.company}. {BRAND.name} is run by {BRAND.company}, a solar installer in Buxton, Maine.
         </p>
       </div>
     </footer>
