@@ -1,4 +1,4 @@
-import { formatCurrency, formatRateGrowth, MaineEstimate, RATE_GROWTH, savingsInYear, toHundred } from '@/lib/estimate';
+import { formatCurrency, formatRateGrowth, MaineEstimate, RATE_GROWTH, savingsInYear } from '@/lib/estimate';
 import { billMatch, LOANS, monthlyPayment, SHOW_LOANS } from '@/lib/offers';
 
 const YEARS = 25;
@@ -72,7 +72,6 @@ interface Program {
   payToday: number;
   /** Solar payment each month at the start */
   payment: number;
-  totalLabel: string;
   closing: string;
   highlight?: boolean;
   chart: Pick<ChartProps, 'payments' | 'paidOffYear' | 'onePayment' | 'label'>;
@@ -97,7 +96,7 @@ export default function PaymentPrograms({ estimate, leaseFits }: { estimate: Mai
   const powerNow = Math.round(powerCharge);
   const coversAll = coverage >= 0.98;
   const powerLeft = coversAll ? 0 : Math.round(powerCharge * (1 - coverage));
-  const stillLeft = coversAll ? `only the ${formatCurrency(fee)} is left` : `${formatCurrency(fee + powerLeft)} a month is left`;
+  const stillLeft = coversAll ? `only ${formatCurrency(fee)}` : `${formatCurrency(fee + powerLeft)} a month`;
 
   const programs: Program[] = [
     {
@@ -106,7 +105,6 @@ export default function PaymentPrograms({ estimate, leaseFits }: { estimate: Mai
       payTodayLabel: leaseFits ? 'Pay today (prepaid lease)' : 'Pay today',
       payToday: upFrontPrice,
       payment: 0,
-      totalLabel: 'You pay',
       closing: 'Paid off from day one.',
       chart: {
         payments: years.map(() => 0),
@@ -130,8 +128,7 @@ export default function PaymentPrograms({ estimate, leaseFits }: { estimate: Mai
       headline: `Change nothing. Paid off in about ${toHalf(match.years)} years.`,
       payToday: 0,
       payment,
-      totalLabel: 'You still pay',
-      closing: `Once it's paid off, ${stillLeft}.`,
+      closing: `Same as you pay ${utility} now. Then ${stillLeft}.`,
       highlight: true,
       chart: {
         payments: years.map((year) => matchPayment * (1 + RATE_GROWTH) ** year * Math.min(1, Math.max(0, match.years - year))),
@@ -151,8 +148,7 @@ export default function PaymentPrograms({ estimate, leaseFits }: { estimate: Mai
       headline: `${lowerNow ? 'Pay less now. ' : ''}Your solar payment never goes up.`,
       payToday: 0,
       payment: swapPayment,
-      totalLabel: 'You pay',
-      closing: `The ${formatCurrency(swapPayment)} is locked. After year ${LOANS.swapYears}, ${stillLeft}.`,
+      closing: `Paid off by year ${LOANS.swapYears}. Then ${stillLeft}.`,
       chart: {
         payments: years.map((year) => (year < LOANS.swapYears ? swapPayment : 0)),
         paidOffYear: LOANS.swapYears,
@@ -170,11 +166,6 @@ export default function PaymentPrograms({ estimate, leaseFits }: { estimate: Mai
           ? <>Solar replaces your {utility === 'your utility' ? '' : utility} power bill. It doesn&apos;t get added on top.</>
           : <>Solar replaces about {Math.round(coverage * 100)}% of your {utility === 'your utility' ? '' : utility} power bill. It doesn&apos;t get added on top.</>}
       </h3>
-      <p className="mt-1.5 text-sm text-gray-600">
-        You pay {utility} {formatCurrency(billNow)} a month now: {formatCurrency(powerNow)} for power and a {formatCurrency(fee)}{' '}
-        connection fee. Here&apos;s what happens to it.
-      </p>
-
       <div className={`mt-4 grid gap-3 ${programs.length === 3 ? 'md:grid-cols-3' : programs.length === 2 ? 'md:grid-cols-2' : ''}`}>
         {programs.map((program) => (
           <div
@@ -187,21 +178,13 @@ export default function PaymentPrograms({ estimate, leaseFits }: { estimate: Mai
               <p className="text-sm text-gray-600">{program.payTodayLabel ?? 'Pay today'}</p>
               <p className="text-3xl font-bold leading-tight text-gray-900">{formatCurrency(program.payToday)}</p>
             </div>
+            <div className="mb-3 rounded-lg bg-gray-100 px-3 py-2.5">
+              <p className="text-sm text-gray-600">Your monthly bill</p>
+              <p className="text-3xl font-bold leading-tight text-gray-900">{formatCurrency(powerLeft + program.payment + fee)}</p>
+            </div>
             <div className="mx-auto max-w-xs">
               <ProgramChart charges={charges} savings={savings} {...program.chart} label={`${program.chart.label}, while ${climb}`} />
             </div>
-            <h5 className="mt-3 text-sm font-semibold text-gray-900">Your monthly bill</h5>
-            <dl className="text-sm">
-              <BillRow label={`Power from ${utility}`}>
-                <s className="font-normal opacity-65">{formatCurrency(powerNow)}</s> {formatCurrency(powerLeft)}
-              </BillRow>
-              <BillRow label="Solar payment" solar>{formatCurrency(program.payment)}</BillRow>
-              <BillRow label="Connection fee">{formatCurrency(fee)}</BillRow>
-              <div className="mt-2.5 flex items-baseline justify-between border-t border-gray-300 pt-2 text-gray-600">
-                <dt>{program.totalLabel}</dt>
-                <dd className="text-2xl font-bold text-gray-900">{formatCurrency(powerLeft + program.payment + fee)}</dd>
-              </div>
-            </dl>
             <p className="mt-1.5 text-sm text-gray-600">{program.closing}</p>
           </div>
         ))}
@@ -219,47 +202,22 @@ export default function PaymentPrograms({ estimate, leaseFits }: { estimate: Mai
         </span>
       </div>
 
-      {SHOW_LOANS && (
-        <p className="mt-3 text-sm leading-relaxed text-gray-900">
-          {match
-            ? `Bill match uses an estimated ${LOANS.matchAprPercent}% interest rate and bill swap an estimated ${LOANS.swapAprPercent}%.`
-            : `Bill swap uses an estimated ${LOANS.swapAprPercent}% interest rate.`}{' '}
-          We recommend getting your own loan for better rates.
-          {!match && ` Bill match isn't shown because on this house it would cost more a month than you pay now.`}
-        </p>
-      )}
-
       <p className="mt-2.5 text-xs leading-relaxed text-gray-500">
-        These are estimates, not a quote. They assume electric rates rise {formatRateGrowth()} a year. The connection fee is shown at
-        today&apos;s price. The gap under the orange line is power you&apos;d still buy from {utility}
-        {coversAll ? ' as panels make a little less each year' : ', because your roof can\'t cover all of it and panels make a little less each year'}.
+        Estimates, not a quote, based on a {formatCurrency(billNow)} {utility === 'your utility' ? 'electric' : utility} bill with rates rising{' '}
+        {formatRateGrowth()} a year. Bills include the {formatCurrency(fee)} connection fee at today&apos;s price
+        {powerLeft > 0 && ` and ${formatCurrency(powerLeft)} of power your roof can't cover`}. Panels make a little less each year, so
+        you&apos;d buy a little more power over time.
         {SHOW_LOANS && (
           <>
-            {' '}{match ? 'Both loans are' : 'The loan is'} on the {leaseFits && LOANS.price === 'lease' ? 'prepaid lease' : 'cash'} price of{' '}
-            {formatCurrency(loanPrice)}, and you need to be approved.
-            {match && (
-              <>
-                {' '}The bill match payoff time assumes you pay each year what {utility} would have charged. That loan runs{' '}
-                {LOANS.matchYears} years.
-              </>
-            )}
-            {' '}Bill swap is {LOANS.swapYears * 12} payments, about {formatCurrency(toHundred(exactSwapPayment * LOANS.swapYears * 12))} in total.
+            {match
+              ? ` Bill match: estimated ${LOANS.matchAprPercent}%, ${LOANS.matchYears}-year loan, paid off early by paying what ${utility} would have charged each year.`
+              : ` Bill match isn't shown because on this house it would cost more a month than you pay now.`}
+            {' '}Bill swap: estimated {LOANS.swapAprPercent}%, {LOANS.swapYears}-year loan. Loans are on the{' '}
+            {leaseFits && LOANS.price === 'lease' ? 'prepaid lease' : 'cash'} price and need approval. We recommend getting your own
+            loan for better rates.
           </>
         )}
       </p>
     </section>
-  );
-}
-
-function BillRow({ label, solar, children }: { label: string; solar?: boolean; children: React.ReactNode }) {
-  return (
-    <div
-      className={`mt-1.5 flex items-center justify-between gap-1.5 rounded-lg p-2 leading-tight ${
-        solar ? 'bg-blue-50 text-blue-700' : 'bg-gray-100 text-gray-600'
-      }`}
-    >
-      <dt>{label}</dt>
-      <dd className={`whitespace-nowrap font-semibold ${solar ? '' : 'text-gray-900'}`}>{children}</dd>
-    </div>
   );
 }
