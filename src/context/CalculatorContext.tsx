@@ -36,6 +36,7 @@ const defaultData: CalculatorData = {
   phone: '',
   textConsent: false,
   leadSaved: false,
+  roof: null,
 };
 
 // Step history for back navigation

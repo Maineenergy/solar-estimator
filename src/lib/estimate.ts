@@ -30,6 +30,11 @@ const OTHER: UtilityRate = { label: 'your utility', fixed: 20, included: 0, deli
 /** Assumed kWh per year from 1 kW of panels */
 export const KWH_PER_KW_TYPICAL = 1100;
 export const KWH_PER_KW_SUNNY = 1250;
+/**
+ * What the average Maine roof suitable for solar makes per kW, before extra snow losses.
+ * 4.7 TWh from 4.2 GW on small buildings: NREL TP-6A20-65298 (2016), table 3.
+ */
+export const AVERAGE_ROOF_KWH_PER_KW = 1120;
 const PANEL_KW = 0.44;
 /** Assumed yearly drop in panel output */
 const PANEL_AGING = 0.005;
@@ -51,6 +56,17 @@ export function getUtilityRate(utilityId: string, zip: string): UtilityRate {
   if (utilityId === 'Central Maine Power') return CMP;
   if (utilityId === 'Versant Power') return zip.startsWith('047') ? VERSANT_NORTH : VERSANT_BANGOR;
   return OTHER;
+}
+
+/** One roof's own sun, from Google. See lib/roof.ts. */
+export interface Roof {
+  /** kWh per year from 1 kW of panels in the best spots, after equipment and snow losses */
+  kwhPerKw: number;
+  maxPanels: number;
+  /** Hours of usable sun a year in the sunniest spot */
+  sunHours: number;
+  /** 0.12 means 12% more power than the average Maine roof suitable for solar */
+  comparedToAverage: number;
 }
 
 /** What solar takes off the electric bill in a given year, counting from 0 */
@@ -79,7 +95,7 @@ export const LONG_RUN_YEARS = 30;
 export interface LongRun {
   /** Every electric bill, with no solar */
   withoutSolar: number;
-  /** What the utility still gets after solar: the monthly charge, plus some power as panels age */
+  /** What the utility still gets after solar: the monthly charge, plus any power the panels don't cover */
   utilityAfterSolar: number;
   /** Cash price of solar plus utilityAfterSolar */
   withSolar: number;
@@ -97,7 +113,10 @@ export interface MaineEstimate {
   systemKw: number;
   panels: number;
   firstYearSavings: number;
+  /** Average monthly bill in the first year with solar */
   billAfterSolar: number;
+  /** Share of the home's power that solar covers. Below 1 when the roof is too small. */
+  coverage: number;
   /** Typical roof, bought outright */
   cash: PriceOption;
   /** Typical roof, prepaid lease price after the discount */
@@ -140,19 +159,33 @@ const cashOption = (kw: number, savings: number) => priceOption(kw, CASH_PRICE_P
 const leaseOption = (kw: number, savings: number) =>
   priceOption(kw, LEASE_PRICE_PER_WATT * (1 - LEASE_DISCOUNT), savings);
 
-export function estimateMaineSolar(monthlyBill: number, utilityId: string, zip: string): MaineEstimate {
+const usableBill = (monthlyBill: number, rate: UtilityRate) => Math.max(monthlyBill, rate.fixed + 10);
+
+/** Power the home uses in a year, worked back from the bill */
+export function yearlyUse(monthlyBill: number, utilityId: string, zip: string): number {
   const rate = getUtilityRate(utilityId, zip);
-  const bill = Math.max(monthlyBill, rate.fixed + 10);
+  const bill = usableBill(monthlyBill, rate);
 
   let kwhPerMonth =
     (bill - rate.fixed + rate.included * rate.delivery) / (rate.delivery + rate.supply);
   if (kwhPerMonth < rate.included) kwhPerMonth = (bill - rate.fixed) / rate.supply;
-  const kwhPerYear = kwhPerMonth * 12;
+  return kwhPerMonth * 12;
+}
 
-  const panels = panelsFor(kwhPerYear, KWH_PER_KW_TYPICAL);
+/** Uses the roof's own sun when Google has it, and a typical Maine roof when it doesn't */
+export function estimateMaineSolar(
+  monthlyBill: number, utilityId: string, zip: string, roof: Roof | null = null
+): MaineEstimate {
+  const rate = getUtilityRate(utilityId, zip);
+  const bill = usableBill(monthlyBill, rate);
+  const kwhPerYear = yearlyUse(monthlyBill, utilityId, zip);
+
+  const kwhPerKw = roof?.kwhPerKw ?? KWH_PER_KW_TYPICAL;
+  const panels = Math.min(panelsFor(kwhPerYear, kwhPerKw), roof?.maxPanels ?? Infinity);
   const systemKw = panels * PANEL_KW;
+  const coverage = Math.min(1, (systemKw * kwhPerKw) / kwhPerYear);
   const sunnyKw = panelsFor(kwhPerYear, KWH_PER_KW_SUNNY) * PANEL_KW;
-  const firstYearSavings = (bill - rate.fixed) * 12;
+  const firstYearSavings = (bill - rate.fixed) * 12 * coverage;
 
   const cash = cashOption(systemKw, firstYearSavings);
 
@@ -164,7 +197,8 @@ export function estimateMaineSolar(monthlyBill: number, utilityId: string, zip: 
     systemKw: Math.round(systemKw * 10) / 10,
     panels,
     firstYearSavings: toHundred(firstYearSavings),
-    billAfterSolar: Math.round(rate.fixed),
+    billAfterSolar: Math.round(bill - firstYearSavings / 12),
+    coverage,
     cash,
     lease: leaseOption(systemKw, firstYearSavings),
     sunnyCash: cashOption(sunnyKw, firstYearSavings),

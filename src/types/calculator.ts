@@ -1,3 +1,5 @@
+import type { Roof } from '@/lib/estimate';
+
 export type CalculatorStep =
   | 'landing'
   | 'loading'
@@ -40,6 +42,7 @@ export interface CalculatorData {
   phone: string;
   textConsent: boolean;
   leadSaved: boolean;
+  roof: Roof | null;
 }
 
 export interface UtilityOption {

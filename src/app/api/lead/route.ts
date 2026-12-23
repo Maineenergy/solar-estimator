@@ -1,8 +1,12 @@
 import { NextResponse } from 'next/server';
 import { CONSENT_TEXT } from '@/lib/calculator-config';
-import { estimateMaineSolar, isMaineZip } from '@/lib/estimate';
+import { estimateMaineSolar, isMaineZip, yearlyUse } from '@/lib/estimate';
+import { lookUpRoof } from '@/lib/roof';
 
-/** Sends a finished calculator form to GoHighLevel through an inbound webhook. */
+/**
+ * Looks up the roof, then sends the finished calculator form to GoHighLevel through an inbound webhook.
+ * The answer always includes the roof, so the visitor sees the right numbers even if the lead didn't go through.
+ */
 
 const TEXT_FIELDS = [
   'firstName', 'lastName', 'email', 'phone', 'zip', 'utility', 'address', 'buildingType', 'ownership',
@@ -38,20 +42,28 @@ export async function POST(request: Request) {
     Number.isFinite(monthlyBill) && monthlyBill > 0 && monthlyBill <= 10000;
   if (!valid) return NextResponse.json({ ok: false }, { status: 400 });
 
+  const [utility, zip] = [String(lead.utility), String(lead.zip)];
+  const lat = Number(body.lat) || null;
+  const lng = Number(body.lng) || null;
+  // New homes may not be in Google's pictures yet, and condos share a roof
+  const ownRoof = lead.roofType !== 'Ground mount' && lead.homeType !== 'New Build' && lead.homeType !== 'Condo';
+  const roof = ownRoof && lat && lng ? await lookUpRoof(lat, lng, zip, yearlyUse(monthlyBill, utility, zip)) : null;
+
   const webhook = process.env.GHL_WEBHOOK_URL;
   if (!webhook) {
     console.error('GHL_WEBHOOK_URL is not set, so this lead was not delivered.');
-    return NextResponse.json({ ok: false }, { status: 503 });
+    return NextResponse.json({ ok: false, roof }, { status: 503 });
   }
 
   const textConsent = body.textConsent === true;
-  const estimate = estimateMaineSolar(monthlyBill, String(lead.utility), String(lead.zip));
+  const estimate = estimateMaineSolar(monthlyBill, utility, zip, roof);
   const payload = {
     ...lead,
     phone: `+1${digits}`,
     monthlyBill,
-    lat: Number(body.lat) || null,
-    lng: Number(body.lng) || null,
+    lat,
+    lng,
+    usedOwnRoof: roof !== null,
     systemKw: estimate.systemKw,
     panels: estimate.panels,
     firstYearSavings: estimate.firstYearSavings,
@@ -78,7 +90,7 @@ export async function POST(request: Request) {
     if (!response.ok) throw new Error(`GoHighLevel answered ${response.status}`);
   } catch (error) {
     console.error('Lead was not delivered:', error instanceof Error ? error.message : 'unknown error');
-    return NextResponse.json({ ok: false }, { status: 502 });
+    return NextResponse.json({ ok: false, roof }, { status: 502 });
   }
-  return NextResponse.json({ ok: true });
+  return NextResponse.json({ ok: true, roof });
 }

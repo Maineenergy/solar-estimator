@@ -3,7 +3,7 @@
 import { useCalculator } from '@/context/CalculatorContext';
 import { BRAND } from '@/lib/calculator-config';
 import {
-  estimateMaineSolar, formatCurrency, formatRateGrowth, LEASE_DISCOUNT, LONG_RUN_YEARS, LOW_RATE_GROWTH, RATE_GROWTH,
+  estimateMaineSolar, formatCurrency, formatRateGrowth, LEASE_DISCOUNT, LONG_RUN_YEARS, LOW_RATE_GROWTH, RATE_GROWTH, Roof,
 } from '@/lib/estimate';
 import { BILL_MATCH, BILL_SWAP, billMatchYears, monthlyPayment, showOffer } from '@/lib/offers';
 
@@ -13,10 +13,39 @@ function ExampleTerms() {
   );
 }
 
+/** Differences smaller than this are too close to call */
+const CLEAR_DIFFERENCE = 0.05;
+
+function RoofVerdict({ roof }: { roof: Roof }) {
+  const percent = Math.round(Math.abs(roof.comparedToAverage) * 100);
+  let tone = 'border-gray-200 bg-gray-50';
+  let title = 'Your roof is about average for solar in Maine';
+  let detail = 'The best spots on it get about as much sun as the average Maine roof that suits solar.';
+  if (roof.comparedToAverage >= CLEAR_DIFFERENCE) {
+    tone = 'border-green-300 bg-green-50';
+    title = percent >= 10 ? 'Wow, your house is really good for solar!' : 'Good news, your house is good for solar!';
+    detail = `The best spots on your roof would make about ${percent}% more power than the average Maine roof that suits solar.`;
+  } else if (roof.comparedToAverage <= -CLEAR_DIFFERENCE) {
+    title = 'Here is what solar looks like on your roof';
+    detail = `It gets less sun than most. The best spots would make about ${percent}% less power than the average Maine roof that suits solar, and the numbers below already count that. Panels on the ground may do better.`;
+  }
+  return (
+    <div className={`rounded-xl border p-4 text-center ${tone}`}>
+      <h2 className="text-xl font-black text-gray-900">{title}</h2>
+      <p className="mt-1 text-sm text-gray-700">{detail}</p>
+      <p className="mt-2 text-xs text-gray-500">
+        {roof.sunHours > 0 && `About ${roof.sunHours.toLocaleString('en-US')} hours of usable sun a year in the sunniest spot. `}
+        Source: Includes solar data from Google.
+      </p>
+    </div>
+  );
+}
+
 export default function ResultsStep() {
   const { data } = useCalculator();
 
-  const estimate = estimateMaineSolar(data.monthlyBill || 200, data.utility, data.zip);
+  const estimate = estimateMaineSolar(data.monthlyBill || 200, data.utility, data.zip, data.roof);
+  const coverage = Math.round(estimate.coverage * 100);
   const firstName = data.firstName || 'there';
 
   // The prepaid lease is for homeowners putting a first system on their own house
@@ -32,11 +61,13 @@ export default function ResultsStep() {
 
   const { longRun, longRunLowGrowth } = estimate;
   const swapPayment = monthlyPayment(estimate.cash.price, BILL_SWAP.aprPercent, BILL_SWAP.years);
-  const matchYears = billMatchYears(main.price, estimate.monthlyBill, RATE_GROWTH, BILL_MATCH.aprPercent);
+  const matchPayment = estimate.monthlyBill * estimate.coverage;
+  const matchYears = billMatchYears(main.price, matchPayment, RATE_GROWTH, BILL_MATCH.aprPercent);
 
   // Things about this home that the estimate leaves out
   const notes: string[] = [];
   if (data.monthlyBill >= 600) notes.push('This uses a $600 monthly bill. If yours is higher, your system would be bigger.');
+  if (coverage < 98) notes.push(`Your roof looks like it fits about ${estimate.panels} panels, enough for about ${coverage}% of your power. Panels on the ground could cover the rest.`);
   if (estimate.panels < 10) notes.push('This is a small system, and small jobs cost more per panel. Call us first and we\'ll tell you if it\'s worth doing.');
   if (data.hasSolar === 'Yes') notes.push('You already have panels, so adding more is likely to look different from this.');
   if (data.buildingType === 'Commercial') notes.push('These are home prices. Businesses pay different rates and may have other incentives.');
@@ -62,6 +93,8 @@ export default function ResultsStep() {
           Here is your solar estimate{data.address ? ` for ${data.address}` : ''}.
         </p>
       </div>
+
+      {data.roof && <RoofVerdict roof={data.roof} />}
 
       {/* 30 years: staying with the utility against buying solar with cash */}
       <div className="rounded-xl border border-gray-200 p-4 space-y-4">
@@ -90,8 +123,8 @@ export default function ResultsStep() {
         )}
         <p className="text-xs text-gray-500 leading-relaxed">
           The solar total is about {formatCurrency(estimate.cash.price)} for the system and{' '}
-          {formatCurrency(longRun.utilityAfterSolar)} still paid to {estimate.utilityLabel}: its monthly charge, plus some power
-          as the panels age. Repairs aren&apos;t included. Both totals assume rates rise {formatRateGrowth()} a year. At{' '}
+          {formatCurrency(longRun.utilityAfterSolar)} still paid to {estimate.utilityLabel}: its monthly charge, plus
+          any power your panels don&apos;t cover as they age. Repairs aren&apos;t included. Both totals assume rates rise {formatRateGrowth()} a year. At{' '}
           {LOW_RATE_GROWTH * 100}% a year they&apos;d be about {formatCurrency(longRunLowGrowth.withoutSolar)} and{' '}
           {formatCurrency(longRunLowGrowth.withSolar)}.
         </p>
@@ -123,7 +156,7 @@ export default function ResultsStep() {
               <h4 className="font-bold text-gray-800">Bill swap{!BILL_SWAP.final && <ExampleTerms />}</h4>
               <p className="text-2xl font-black text-blue-700">about {formatCurrency(swapPayment)} a month</p>
               <p className="text-sm text-gray-600">
-                A loan payment in place of most of your {formatCurrency(estimate.monthlyBill)} bill. You&apos;d still pay{' '}
+                A loan payment in place of {coverage < 98 ? 'part' : 'most'} of your {formatCurrency(estimate.monthlyBill)} bill. You&apos;d still pay{' '}
                 {estimate.utilityLabel} about {formatCurrency(estimate.billAfterSolar)} a month.
               </p>
               <p className="text-xs text-gray-500 mt-1">
@@ -137,24 +170,24 @@ export default function ResultsStep() {
               <h4 className="font-bold text-gray-800">Bill match{!BILL_MATCH.final && <ExampleTerms />}</h4>
               <p className="text-2xl font-black text-orange-600">paid off in about {matchYears.toFixed(1)} years</p>
               <p className="text-sm text-gray-600">
-                Pay toward solar what you&apos;d have paid {estimate.utilityLabel}: {formatCurrency(estimate.monthlyBill)} a month now,
-                going up {formatRateGrowth()} a year.
+                Pay toward solar {coverage < 98 ? 'the part of your bill it covers' : <>what you&apos;d have paid {estimate.utilityLabel}</>}:{' '}
+                {formatCurrency(matchPayment)} a month now, going up {formatRateGrowth()} a year.
               </p>
               <p className="text-xs text-gray-500 mt-1">
                 Based on the {leaseFits ? 'prepaid lease' : 'cash'} price{' '}
                 {BILL_MATCH.aprPercent === 0 ? 'with no interest' : `at ${BILL_MATCH.aprPercent}% APR`}.{' '}
-                {estimate.utilityLabel === 'your utility' ? 'Your utility' : estimate.utilityLabel}&apos;s monthly charge, about{' '}
-                {formatCurrency(estimate.billAfterSolar)}, is on top.
+                What you&apos;d still pay{' '}
+                {estimate.utilityLabel}, about {formatCurrency(estimate.billAfterSolar)} a month, is on top.
               </p>
             </div>
           )}
         </div>
       </div>
 
-      <p className="text-sm text-gray-700">
+      {!data.roof && (<p className="text-sm text-gray-700">
         <b>Sunny, south-facing roof?</b> You&apos;d need fewer panels. {leaseFits ? 'The prepaid lease' : 'The cash price'} would be
         about {formatCurrency(sunny.price)}, paid back in about {sunny.paybackYears} years.
-      </p>
+      </p>)}
 
       {leaseFits && (
         <div className="rounded-xl border border-green-200 bg-green-50 p-4 text-sm text-gray-700 space-y-2">
@@ -180,10 +213,10 @@ export default function ResultsStep() {
       )}
 
       <p className="text-xs text-gray-500 leading-relaxed">
-        We assume a typical Maine roof and electric rates that rise {formatRateGrowth()} a year. The Maine average was
+        {data.roof ? 'We used the sun on your own roof' : 'We assume a typical Maine roof'} and electric rates that rise{' '}
+        {formatRateGrowth()} a year. The Maine average was
         6.4% a year from 2016 to 2025. If rates rise
-        less, payback takes longer. Payback years don&apos;t include loan interest. Shade and the direction your roof faces can change
-        it a lot. See{' '}
+        less, payback takes longer. Payback years don&apos;t include loan interest. {!data.roof && 'Shade and the direction your roof faces can change it a lot. '}See{' '}
         <a href="/accuracy" target="_blank" className="underline">how we work it out</a>. It is an estimate, not a quote.
       </p>
 

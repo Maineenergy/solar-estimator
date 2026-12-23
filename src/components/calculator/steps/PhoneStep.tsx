@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { useCalculator } from '@/context/CalculatorContext';
 import { CONSENT_TEXT } from '@/lib/calculator-config';
 import { getAdClick } from '@/lib/ad-click';
+import type { Roof } from '@/lib/estimate';
 import ProgressBar from '../ProgressBar';
 import StepNav from '../StepNav';
 
@@ -31,6 +32,7 @@ export default function PhoneStep() {
     setLoading(true);
 
     let leadSaved = false;
+    let roof: Roof | null = null;
     try {
       const response = await fetch('/api/lead', {
         method: 'POST',
@@ -38,11 +40,12 @@ export default function PhoneStep() {
         body: JSON.stringify({ ...getAdClick(), ...data, website }),
       });
       leadSaved = response.ok;
+      roof = (await response.json()).roof ?? null;
     } catch {
       // The results page tells the visitor to call when the lead didn't go through.
     }
 
-    updateData({ leadSaved });
+    updateData({ leadSaved, roof });
     setLoading(false);
     setStep('results');
   };

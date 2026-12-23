@@ -24,7 +24,7 @@ export default function Page() {
       <h2 className="text-xl font-bold text-gray-900 pt-4">Who else handles it</h2>
       <ul className="list-disc pl-5 space-y-2">
         <li>GoHighLevel stores our customer records.</li>
-        <li>Google shows the map and finds your address. If you came from a Google ad, we may tell Google that you filled in the form.</li>
+        <li>Google shows the map, finds your address and tells us how much sun your roof gets. If you came from a Google ad, we may tell Google that you filled in the form.</li>
         <li>Vercel hosts this website.</li>
       </ul>
       <p>

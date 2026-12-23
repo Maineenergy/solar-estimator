@@ -16,6 +16,11 @@ export default function Page() {
         <li>This site doesn&apos;t give tax, legal or financial advice.</li>
         <li>Please only enter details for a property you own or have permission to ask about.</li>
         <li>Filling in the form doesn&apos;t commit you to buying anything.</li>
+        <li>
+          The map, address search and roof sun data come from Google. Using them is covered by the{' '}
+          <a href="https://maps.google.com/help/terms_maps/" className="underline">Google Maps terms</a> and{' '}
+          <a href="https://policies.google.com/privacy" className="underline">Google&apos;s privacy policy</a>.
+        </li>
       </ul>
       <p>
         Questions? Email {BRAND.email} or call {BRAND.phone}.
