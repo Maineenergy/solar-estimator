@@ -25,7 +25,7 @@ const CMP: UtilityRate = { label: 'CMP', fixed: 27.37, included: 50, delivery: 0
 const VERSANT_BANGOR: UtilityRate = { label: 'Versant', fixed: 22.41, included: 100, delivery: 0.18, supply: 0.1355 };
 const VERSANT_NORTH: UtilityRate = { label: 'Versant', fixed: 22.76, included: 100, delivery: 0.14, supply: 0.1534 };
 /** Assumed. Town-owned and other small utilities differ a lot. */
-const OTHER: UtilityRate = { label: 'electric', fixed: 20, included: 0, delivery: 0.12, supply: 0.1363 };
+const OTHER: UtilityRate = { label: 'your utility', fixed: 20, included: 0, delivery: 0.12, supply: 0.1363 };
 
 /** Assumed kWh per year from 1 kW of panels */
 export const KWH_PER_KW_TYPICAL = 1100;
@@ -53,10 +53,14 @@ export function getUtilityRate(utilityId: string, zip: string): UtilityRate {
   return OTHER;
 }
 
+/** What solar takes off the electric bill in a given year, counting from 0 */
+const savingsInYear = (firstYearSavings: number, growth: number, year: number) =>
+  firstYearSavings * (1 + growth) ** year * (1 - PANEL_AGING * year);
+
 function yearsToPayBack(cost: number, firstYearSavings: number, growth: number): number {
   let saved = 0;
   for (let year = 0; year < 40; year++) {
-    const thisYear = firstYearSavings * (1 + growth) ** year * (1 - PANEL_AGING * year);
+    const thisYear = savingsInYear(firstYearSavings, growth, year);
     if (saved + thisYear >= cost) return year + (cost - saved) / thisYear;
     saved += thisYear;
   }
@@ -69,7 +73,26 @@ export interface PriceOption {
   paybackYears: number;
 }
 
+export const LONG_RUN_YEARS = 30;
+
+/** Total spent on electricity over LONG_RUN_YEARS. Repairs aren't included. */
+export interface LongRun {
+  /** Every electric bill, with no solar */
+  withoutSolar: number;
+  /** What the utility still gets after solar: the monthly charge, plus some power as panels age */
+  utilityAfterSolar: number;
+  /** Cash price of solar plus utilityAfterSolar */
+  withSolar: number;
+}
+
+/** Lower rate growth shown beside the main one, so people can see how much the assumption matters */
+export const LOW_RATE_GROWTH = 0.03;
+
 export interface MaineEstimate {
+  /** The bill the estimate is based on, in dollars a month */
+  monthlyBill: number;
+  longRun: LongRun;
+  longRunLowGrowth: LongRun;
   utilityLabel: string;
   systemKw: number;
   panels: number;
@@ -88,6 +111,21 @@ const toHundred = (n: number) => Math.round(n / 100) * 100;
 
 const panelsFor = (kwhPerYear: number, kwhPerKw: number) =>
   Math.max(1, Math.ceil(kwhPerYear / kwhPerKw / PANEL_KW));
+
+function longRun(monthlyBill: number, firstYearSavings: number, cashPrice: number, growth: number): LongRun {
+  let withoutSolar = 0;
+  let saved = 0;
+  for (let year = 0; year < LONG_RUN_YEARS; year++) {
+    withoutSolar += monthlyBill * 12 * (1 + growth) ** year;
+    saved += savingsInYear(firstYearSavings, growth, year);
+  }
+  const utilityAfterSolar = toHundred(withoutSolar - saved);
+  return {
+    withoutSolar: toHundred(withoutSolar),
+    utilityAfterSolar,
+    withSolar: toHundred(cashPrice) + utilityAfterSolar,
+  };
+}
 
 function priceOption(systemKw: number, perWatt: number, firstYearSavings: number): PriceOption {
   const price = systemKw * 1000 * perWatt;
@@ -116,13 +154,18 @@ export function estimateMaineSolar(monthlyBill: number, utilityId: string, zip: 
   const sunnyKw = panelsFor(kwhPerYear, KWH_PER_KW_SUNNY) * PANEL_KW;
   const firstYearSavings = (bill - rate.fixed) * 12;
 
+  const cash = cashOption(systemKw, firstYearSavings);
+
   return {
+    monthlyBill: bill,
+    longRun: longRun(bill, firstYearSavings, cash.price, RATE_GROWTH),
+    longRunLowGrowth: longRun(bill, firstYearSavings, cash.price, LOW_RATE_GROWTH),
     utilityLabel: rate.label,
     systemKw: Math.round(systemKw * 10) / 10,
     panels,
     firstYearSavings: toHundred(firstYearSavings),
     billAfterSolar: Math.round(rate.fixed),
-    cash: cashOption(systemKw, firstYearSavings),
+    cash,
     lease: leaseOption(systemKw, firstYearSavings),
     sunnyCash: cashOption(sunnyKw, firstYearSavings),
     sunnyLease: leaseOption(sunnyKw, firstYearSavings),

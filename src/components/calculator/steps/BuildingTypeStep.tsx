@@ -11,6 +11,7 @@ export default function BuildingTypeStep() {
 
   const handleSelect = (val: typeof OPTIONS[number]) => {
     updateData({ buildingType: val });
+    setTimeout(() => setStep('ownership'), 150);
   };
 
   return (

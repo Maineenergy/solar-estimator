@@ -2,7 +2,16 @@
 
 import { useCalculator } from '@/context/CalculatorContext';
 import { BRAND } from '@/lib/calculator-config';
-import { estimateMaineSolar, formatCurrency, formatRateGrowth, LEASE_DISCOUNT } from '@/lib/estimate';
+import {
+  estimateMaineSolar, formatCurrency, formatRateGrowth, LEASE_DISCOUNT, LONG_RUN_YEARS, LOW_RATE_GROWTH, RATE_GROWTH,
+} from '@/lib/estimate';
+import { BILL_MATCH, BILL_SWAP, billMatchYears, monthlyPayment, showOffer } from '@/lib/offers';
+
+function ExampleTerms() {
+  return (
+    <span className="ml-2 rounded bg-yellow-200 px-1.5 py-0.5 text-xs font-semibold text-yellow-900">Example terms</span>
+  );
+}
 
 export default function ResultsStep() {
   const { data } = useCalculator();
@@ -20,6 +29,10 @@ export default function ResultsStep() {
     data.homeType !== 'Mobile Home';
   const main = leaseFits ? estimate.lease : estimate.cash;
   const sunny = leaseFits ? estimate.sunnyLease : estimate.sunnyCash;
+
+  const { longRun, longRunLowGrowth } = estimate;
+  const swapPayment = monthlyPayment(estimate.cash.price, BILL_SWAP.aprPercent, BILL_SWAP.years);
+  const matchYears = billMatchYears(main.price, estimate.monthlyBill, RATE_GROWTH, BILL_MATCH.aprPercent);
 
   // Things about this home that the estimate leaves out
   const notes: string[] = [];
@@ -50,43 +63,97 @@ export default function ResultsStep() {
         </p>
       </div>
 
-      {/* Savings cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-        <div className="rounded-xl border border-gray-100 bg-orange-50 p-4 text-center">
-          <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-1">First Year Savings</p>
-          <p className="text-2xl font-black text-orange-500">{formatCurrency(estimate.firstYearSavings)}</p>
-          <p className="text-xs text-gray-500 mt-0.5">on your electric bill</p>
-        </div>
-        <div className="rounded-xl border border-gray-100 bg-blue-50 p-4 text-center">
-          <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-1">Estimated System Size</p>
-          <p className="text-2xl font-black text-blue-600">{estimate.systemKw.toFixed(1)} kW</p>
-          <p className="text-xs text-gray-500 mt-0.5">about {estimate.panels} panels</p>
-        </div>
-        <div className="rounded-xl border border-gray-100 bg-green-50 p-4 text-center">
-          <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-1">Pays For Itself In</p>
-          <p className="text-2xl font-black text-green-600">about {main.paybackYears} yrs</p>
-          <p className="text-xs text-gray-500 mt-0.5">{leaseFits ? 'with a prepaid lease' : 'paying cash'}</p>
-        </div>
-      </div>
-
-      <div className="rounded-xl border border-gray-100 bg-gray-50 p-4 text-center">
-        <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-1">
-          {leaseFits ? 'Estimated Price With a Prepaid Lease' : 'Estimated Cash Price'}
-        </p>
-        <p className="text-2xl font-black text-gray-900">about {formatCurrency(main.price)}</p>
-        {leaseFits && (
-          <p className="text-sm text-gray-600 mt-1">
-            Buying it with cash instead: about {formatCurrency(estimate.cash.price)}, paid back in about {estimate.cash.paybackYears} years.
+      {/* 30 years: staying with the utility against buying solar with cash */}
+      <div className="rounded-xl border border-gray-200 p-4 space-y-4">
+        <h3 className="font-bold text-gray-900 text-center">Your next {LONG_RUN_YEARS} years of electricity</h3>
+        {[
+          { label: `Staying with ${estimate.utilityLabel}`, total: longRun.withoutSolar, bar: 'bg-gray-400' },
+          { label: 'Going solar, paid in cash', total: longRun.withSolar, bar: 'bg-green-500' },
+        ].map(({ label, total, bar }) => (
+          <div key={label}>
+            <div className="flex items-baseline justify-between gap-3">
+              <span className="text-sm font-semibold text-gray-700">{label}</span>
+              <span className="text-xl font-black text-gray-900 whitespace-nowrap">about {formatCurrency(total)}</span>
+            </div>
+            <div className="mt-1 h-3 rounded-full bg-gray-100">
+              <div
+                className={`h-3 rounded-full ${bar}`}
+                style={{ width: `${(100 * total) / Math.max(longRun.withoutSolar, longRun.withSolar)}%` }}
+              />
+            </div>
+          </div>
+        ))}
+        {longRun.withoutSolar > longRun.withSolar && (
+          <p className="text-center text-lg font-black text-green-600">
+            About {formatCurrency(longRun.withoutSolar - longRun.withSolar)} less with solar
           </p>
         )}
-        <p className="text-xs text-gray-500 mt-1">
-          You would still pay the {estimate.utilityLabel} monthly charge, about {formatCurrency(estimate.billAfterSolar)}.
+        <p className="text-xs text-gray-500 leading-relaxed">
+          The solar total is about {formatCurrency(estimate.cash.price)} for the system and{' '}
+          {formatCurrency(longRun.utilityAfterSolar)} still paid to {estimate.utilityLabel}: its monthly charge, plus some power
+          as the panels age. Repairs aren&apos;t included. Both totals assume rates rise {formatRateGrowth()} a year. At{' '}
+          {LOW_RATE_GROWTH * 100}% a year they&apos;d be about {formatCurrency(longRunLowGrowth.withoutSolar)} and{' '}
+          {formatCurrency(longRunLowGrowth.withSolar)}.
         </p>
+      </div>
+
+      <p className="text-center text-sm text-gray-700">
+        Estimated system: <b>{estimate.systemKw.toFixed(1)} kW</b>, about {estimate.panels} panels. First-year savings on your
+        bill: about <b>{formatCurrency(estimate.firstYearSavings)}</b>.
+      </p>
+
+      {/* Ways to pay */}
+      <div className="space-y-3">
+        <h3 className="font-bold text-gray-900">Ways to pay for it</h3>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div className="rounded-xl border border-gray-200 bg-gray-50 p-4">
+            <h4 className="font-bold text-gray-800">Cash</h4>
+            <p className="text-2xl font-black text-gray-900">about {formatCurrency(estimate.cash.price)}</p>
+            <p className="text-sm text-gray-600">Paid back in about {estimate.cash.paybackYears} years.</p>
+          </div>
+          {leaseFits && (
+            <div className="rounded-xl border border-green-200 bg-green-50 p-4">
+              <h4 className="font-bold text-gray-800">Prepaid lease</h4>
+              <p className="text-2xl font-black text-green-700">about {formatCurrency(estimate.lease.price)}</p>
+              <p className="text-sm text-gray-600">Paid back in about {estimate.lease.paybackYears} years.</p>
+            </div>
+          )}
+          {showOffer(BILL_SWAP) && (
+            <div className="rounded-xl border border-blue-200 bg-blue-50 p-4">
+              <h4 className="font-bold text-gray-800">Bill swap{!BILL_SWAP.final && <ExampleTerms />}</h4>
+              <p className="text-2xl font-black text-blue-700">about {formatCurrency(swapPayment)} a month</p>
+              <p className="text-sm text-gray-600">
+                A loan payment in place of most of your {formatCurrency(estimate.monthlyBill)} bill. You&apos;d still pay{' '}
+                {estimate.utilityLabel} about {formatCurrency(estimate.billAfterSolar)} a month.
+              </p>
+              <p className="text-xs text-gray-500 mt-1">
+                {BILL_SWAP.years * 12} payments at {BILL_SWAP.aprPercent}% APR with nothing down, about{' '}
+                {formatCurrency(Math.round((swapPayment * BILL_SWAP.years * 12) / 100) * 100)} in total. You need to be approved.
+              </p>
+            </div>
+          )}
+          {showOffer(BILL_MATCH) && matchYears !== null && (
+            <div className="rounded-xl border border-orange-200 bg-orange-50 p-4">
+              <h4 className="font-bold text-gray-800">Bill match{!BILL_MATCH.final && <ExampleTerms />}</h4>
+              <p className="text-2xl font-black text-orange-600">paid off in about {matchYears.toFixed(1)} years</p>
+              <p className="text-sm text-gray-600">
+                Pay toward solar what you&apos;d have paid {estimate.utilityLabel}: {formatCurrency(estimate.monthlyBill)} a month now,
+                going up {formatRateGrowth()} a year.
+              </p>
+              <p className="text-xs text-gray-500 mt-1">
+                Based on the {leaseFits ? 'prepaid lease' : 'cash'} price{' '}
+                {BILL_MATCH.aprPercent === 0 ? 'with no interest' : `at ${BILL_MATCH.aprPercent}% APR`}.{' '}
+                {estimate.utilityLabel === 'your utility' ? 'Your utility' : estimate.utilityLabel}&apos;s monthly charge, about{' '}
+                {formatCurrency(estimate.billAfterSolar)}, is on top.
+              </p>
+            </div>
+          )}
+        </div>
       </div>
 
       <p className="text-sm text-gray-700">
-        <b>Sunny, south-facing roof?</b> You&apos;d need fewer panels. That&apos;s about {formatCurrency(sunny.price)}, paid
-        back in about {sunny.paybackYears} years.
+        <b>Sunny, south-facing roof?</b> You&apos;d need fewer panels. {leaseFits ? 'The prepaid lease' : 'The cash price'} would be
+        about {formatCurrency(sunny.price)}, paid back in about {sunny.paybackYears} years.
       </p>
 
       {leaseFits && (
@@ -115,7 +182,7 @@ export default function ResultsStep() {
       <p className="text-xs text-gray-500 leading-relaxed">
         We assume a typical Maine roof and electric rates that rise {formatRateGrowth()} a year. The Maine average was
         6.4% a year from 2016 to 2025. If rates rise
-        less, payback takes longer. Loan interest isn&apos;t included. Shade and the direction your roof faces can change
+        less, payback takes longer. Payback years don&apos;t include loan interest. Shade and the direction your roof faces can change
         it a lot. See{' '}
         <a href="/accuracy" target="_blank" className="underline">how we work it out</a>. It is an estimate, not a quote.
       </p>

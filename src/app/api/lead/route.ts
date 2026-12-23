@@ -55,6 +55,8 @@ export async function POST(request: Request) {
     systemKw: estimate.systemKw,
     panels: estimate.panels,
     firstYearSavings: estimate.firstYearSavings,
+    thirtyYearsWithoutSolar: estimate.longRun.withoutSolar,
+    thirtyYearsWithSolarCash: estimate.longRun.withSolar,
     cashPrice: estimate.cash.price,
     cashPaybackYears: estimate.cash.paybackYears,
     leasePrice: estimate.lease.price,

@@ -18,6 +18,7 @@ export default function Page() {
         <li><b>Prepaid lease price:</b> ${LEASE_PRICE_PER_WATT.toFixed(2)} per watt, less about {Math.round(LEASE_DISCOUNT * 100)}%. It starts higher than cash because the lease needs US-made equipment.</li>
         <li><b>Sun:</b> we assume {KWH_PER_KW_TYPICAL.toLocaleString('en-US')} kWh a year for each kilowatt of panels on a typical roof, and {KWH_PER_KW_SUNNY.toLocaleString('en-US')} on a sunny south-facing one. A shaded roof makes a lot less.</li>
         <li><b>Payback:</b> we assume electric rates rise {formatRateGrowth()} a year and panels lose 0.5% a year. Maine&apos;s average rose 6.4% a year from 2016 to 2025, but nobody knows what comes next. If rates rise less, payback takes longer. Loan interest, repairs and moving aren&apos;t included.</li>
+        <li><b>30 years:</b> we add up your electric bill for 30 years at that same increase, then compare it with the cash price of solar plus what your utility would still charge. Nobody can know rates that far out, so we also show the totals at 3% a year.</li>
         <li><b>Homeowner tax credit:</b> none. It ended for installs finished after December 31, 2025.</li>
         <li><b>Prepaid lease:</b> the leasing company owns the system for about five years and claims a federal business credit. You get a lower price instead of a credit, and then the system becomes yours. You need to be approved, the equipment has to qualify, and under current rules the system has to be running by December 31, 2027. This isn&apos;t tax advice.</li>
       </ul>
