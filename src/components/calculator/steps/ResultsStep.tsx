@@ -2,45 +2,19 @@
 
 import { useCalculator } from '@/context/CalculatorContext';
 import { BRAND } from '@/lib/calculator-config';
-import {
-  estimateMaineSolar, formatCurrency, formatRateGrowth, LEASE_DISCOUNT, LONG_RUN_YEARS, LOW_RATE_GROWTH, Roof,
-} from '@/lib/estimate';
+import { estimateMaineSolar, formatCurrency, LONG_RUN_YEARS } from '@/lib/estimate';
+import EstimateDetails, { DetailsStar } from '../EstimateDetails';
 import PaymentPrograms from '../PaymentPrograms';
 
-/** Differences smaller than this are too close to call */
+/** A roof has to beat the average by at least this much to get the good news line */
 const CLEAR_DIFFERENCE = 0.05;
-
-function RoofVerdict({ roof }: { roof: Roof }) {
-  const percent = Math.round(Math.abs(roof.comparedToAverage) * 100);
-  let tone = 'border-gray-200 bg-gray-50';
-  let title = 'Your roof is about average for solar in Maine';
-  let detail = 'The best spots on it get about as much sun as the average Maine roof that suits solar.';
-  if (roof.comparedToAverage >= CLEAR_DIFFERENCE) {
-    tone = 'border-green-300 bg-green-50';
-    title = percent >= 10 ? 'Wow, your house is really good for solar!' : 'Good news, your house is good for solar!';
-    detail = `The best spots on your roof would make about ${percent}% more power than the average Maine roof that suits solar.`;
-  } else if (roof.comparedToAverage <= -CLEAR_DIFFERENCE) {
-    title = 'Here is what solar looks like on your roof';
-    detail = `It gets less sun than most. The best spots would make about ${percent}% less power than the average Maine roof that suits solar, and the numbers below already count that. Panels on the ground may do better.`;
-  }
-  return (
-    <div className={`rounded-xl border p-4 text-center ${tone}`}>
-      <h2 className="text-xl font-black text-gray-900">{title}</h2>
-      <p className="mt-1 text-sm text-gray-700">{detail}</p>
-      <p className="mt-2 text-xs text-gray-500">
-        {roof.sunHours > 0 && `About ${roof.sunHours.toLocaleString('en-US')} hours of usable sun a year in the sunniest spot. `}
-        Source: Includes solar data from Google.
-      </p>
-    </div>
-  );
-}
 
 export default function ResultsStep() {
   const { data } = useCalculator();
 
   const estimate = estimateMaineSolar(data.monthlyBill || 200, data.utility, data.zip, data.roof);
   const coverage = Math.round(estimate.coverage * 100);
-  const firstName = data.firstName || 'there';
+  const firstName = data.firstName || 'Hi';
 
   // The prepaid lease is for homeowners putting a first system on their own house
   const leaseFits =
@@ -50,12 +24,12 @@ export default function ResultsStep() {
     data.hasSolar !== 'Yes' &&
     data.homeType !== 'Condo' &&
     data.homeType !== 'Mobile Home';
-  const sunny = leaseFits ? estimate.sunnyLease : estimate.sunnyCash;
-
   /** What someone paying up front would pay, the same price as the Cash card */
   const upFront = leaseFits ? estimate.lease : estimate.cash;
 
-  const { longRun, longRunLowGrowth } = estimate;
+  const { longRun } = estimate;
+  const solarCost = upFront.price + (coverage < 98 ? longRun.powerStillBought : 0);
+  const better = Math.round((data.roof?.comparedToAverage ?? 0) * 100);
 
   // Things about this home that the estimate leaves out
   const notes: string[] = [];
@@ -71,147 +45,47 @@ export default function ResultsStep() {
   if (data.roofRepairs === 'Need to re-roof' || data.roofRepairs === 'Minor repairs') notes.push('Roof work isn\'t in this price.');
 
   return (
-    <div className="step-enter space-y-6">
-      {/* Header */}
+    <div className="step-enter space-y-12 sm:space-y-14">
       <div className="text-center">
-        <div className="inline-flex items-center justify-center w-16 h-16 rounded-full bg-green-100 mb-3">
-          <svg viewBox="0 0 24 24" fill="none" className="w-8 h-8 text-green-500" stroke="currentColor" strokeWidth="2.5">
-            <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
-          </svg>
-        </div>
-        <h2 className="text-2xl font-bold text-gray-900">
-          Thanks, {firstName}!
-        </h2>
-        <p className="text-gray-500 mt-1 text-sm">
-          Here is your solar estimate{data.address ? ` for ${data.address}` : ''}.
-        </p>
+        <h2 className="text-lg font-semibold text-gray-500">{firstName}, here&apos;s your home with solar</h2>
+        {data.roof && data.roof.comparedToAverage >= CLEAR_DIFFERENCE && (
+          <>
+            <p className="mx-auto mt-3 max-w-2xl text-balance text-3xl font-black leading-tight text-gray-900 sm:text-4xl">
+              {better >= 10 ? 'Wow, your house is really good for solar!' : 'Good news, your house is good for solar!'}
+            </p>
+            <p className="mt-3 text-lg font-semibold text-green-700">About {better}% better than the average Maine solar roof</p>
+          </>
+        )}
       </div>
-
-      {data.roof && <RoofVerdict roof={data.roof} />}
 
       {/* 30 years of utility power against buying solar with cash */}
-      <div className="rounded-xl border border-gray-200 p-4 space-y-3">
-        <h3 className="font-bold text-gray-900 text-center">Cost of power over {LONG_RUN_YEARS} years</h3>
-        <div className="grid grid-cols-2 gap-3 text-center">
-          <div className="rounded-lg bg-gray-100 px-2 py-4">
-            <p className="text-sm font-semibold text-gray-700">
+      <section className="text-center">
+        <h3 className="text-xl font-bold text-gray-900">Cost of power over {LONG_RUN_YEARS} years</h3>
+        <div className="mt-4 grid grid-cols-2 gap-3 sm:gap-5">
+          <div className="rounded-2xl bg-gray-100 px-2 py-6 sm:py-8">
+            <p className="font-semibold text-gray-700">
               {estimate.utilityLabel === 'your utility' ? 'Your utility' : estimate.utilityLabel}
             </p>
-            <p className="text-2xl font-black text-gray-900">{formatCurrency(longRun.utilityPower)}*</p>
+            <p className="mt-1 text-3xl font-black text-gray-900 sm:text-5xl">{formatCurrency(longRun.utilityPower)}</p>
           </div>
-          <div className="rounded-lg bg-green-50 px-2 py-4">
-            <p className="text-sm font-semibold text-gray-700">Solar, paid up front</p>
-            <p className="text-2xl font-black text-green-600">{formatCurrency(upFront.price)}*</p>
-            {/* Too big to leave in the footnote when the roof only covers part of the home */}
-            {coverage < 98 && (
-              <p className="mt-1 text-sm font-semibold text-gray-700">
-                plus {formatCurrency(longRun.powerStillBought)} for the power your roof can&apos;t cover
-              </p>
-            )}
+          <div className="rounded-2xl bg-green-50 px-2 py-6 sm:py-8">
+            <p className="font-semibold text-gray-700">Solar</p>
+            <p className="mt-1 text-3xl font-black text-green-600 sm:text-5xl">{formatCurrency(solarCost)}<DetailsStar /></p>
           </div>
         </div>
-        <p className="text-xs text-gray-500 leading-relaxed">
-          * With either option, you still pay {estimate.utilityLabel} roughly {formatCurrency(estimate.connectionFee)} a month as your
-          connection fee.{' '}
-          {coverage >= 98 && (
-            <>
-              Panels also make a little less each year, so with solar you&apos;d still buy about{' '}
-              {formatCurrency(longRun.powerStillBought)} of power from {estimate.utilityLabel} over the {LONG_RUN_YEARS} years.
-            </>
-          )}
-        </p>
-        <p className="text-xs text-gray-500 leading-relaxed">
-          These are estimates. They assume electric rates rise {formatRateGrowth()} a year. At {LOW_RATE_GROWTH * 100}% a year, the{' '}
-          {estimate.utilityLabel === 'your utility' ? 'utility' : estimate.utilityLabel} figure would be about{' '}
-          {formatCurrency(longRunLowGrowth.utilityPower)}. Solar repairs aren&apos;t included.
-        </p>
-      </div>
-
-      <p className="text-center text-sm text-gray-700">
-        Estimated system: <b>{estimate.systemKw.toFixed(1)} kW</b>, about {estimate.panels} panels. First-year savings on your
-        bill: about <b>{formatCurrency(estimate.firstYearSavings)}</b>. Paid up front, it pays for itself in about{' '}
-        <b>{upFront.paybackYears} years</b>.
-      </p>
+      </section>
 
       <PaymentPrograms estimate={estimate} leaseFits={leaseFits} />
 
-      {!data.roof && (<p className="text-sm text-gray-700">
-        <b>Sunny, south-facing roof?</b> You&apos;d need fewer panels. {leaseFits ? 'The prepaid lease' : 'The cash price'} would be
-        about {formatCurrency(sunny.price)}, paid back in about {sunny.paybackYears} years.
-      </p>)}
-
-      {leaseFits && (
-        <div className="rounded-xl border border-green-200 bg-green-50 p-4 text-sm text-gray-700 space-y-2">
-          <h3 className="font-bold text-gray-800">How the prepaid lease works</h3>
-          <p>
-            The federal tax credit for homeowners has ended. A leasing company can still claim a business credit and takes
-            about {Math.round(LEASE_DISCOUNT * 100)}% off for you. You don&apos;t claim a credit yourself. The lease needs US-made equipment that
-            costs more.
-          </p>
-          <p>
-            After both, yours would be about <b>{formatCurrency(estimate.lease.price)}</b> up front and pay for itself in about{' '}
-            <b>{estimate.lease.paybackYears} years</b>. Buying the system outright with standard equipment would be about{' '}
-            <b>{formatCurrency(estimate.cash.price)}</b> and take about <b>{estimate.cash.paybackYears} years</b>.
-          </p>
-          <p>
-            The leasing company owns the system for about five years, then it becomes yours. You need to be approved, the
-            equipment has to qualify, and under current rules the system has to be running by the end of 2027.
-          </p>
-        </div>
-      )}
-
-      {notes.length > 0 && (
-        <ul className="rounded-xl border border-orange-200 bg-orange-50 p-4 space-y-2 text-sm text-gray-700">
-          {notes.map((note) => (
-            <li key={note}>{note}</li>
-          ))}
-        </ul>
-      )}
-
-      <p className="text-xs text-gray-500 leading-relaxed">
-        {data.roof ? 'We used the sun on your own roof' : 'We assume a typical Maine roof'} and electric rates that rise{' '}
-        {formatRateGrowth()} a year. The Maine average was
-        6.4% a year from 2016 to 2025. If rates rise
-        less, payback takes longer. Payback years don&apos;t include loan interest. {!data.roof && 'Shade and the direction your roof faces can change it a lot. '}See{' '}
-        <a href="/accuracy" target="_blank" className="underline">how we work it out</a>. It is an estimate, not a quote.
-      </p>
-
-      {/* What happens next */}
-      <div className="rounded-xl bg-gray-50 border border-gray-100 p-4">
-        <h3 className="font-bold text-gray-800 mb-3">What happens next?</h3>
-        <ol className="space-y-3">
-          {[
-            {
-              n: 1,
-              text: data.leadSaved
-                ? `Someone from ${BRAND.company} will get in touch to go over your estimate.`
-                : `We couldn't save your details just now. Please call us at ${BRAND.phone} and we'll go over your estimate.`,
-            },
-            { n: 2, text: 'We check your roof and shade, then give you an exact price.' },
-            { n: 3, text: 'You decide. There is no obligation.' },
-          ].map(({ n, text }) => (
-            <li key={n} className="flex items-start gap-3">
-              <span className="flex-shrink-0 w-6 h-6 rounded-full bg-orange-500 text-white text-xs font-bold flex items-center justify-center mt-0.5">
-                {n}
-              </span>
-              <p className="text-sm text-gray-600">{text}</p>
-            </li>
-          ))}
-        </ol>
-      </div>
-
-      {/* CTA */}
       <div className="text-center">
-        <a
-          href={`tel:${BRAND.phone}`}
-          className="btn-primary inline-flex items-center gap-2 text-base px-8 py-3"
-        >
-          <svg viewBox="0 0 24 24" fill="none" className="w-5 h-5" stroke="currentColor" strokeWidth="2">
-            <path strokeLinecap="round" strokeLinejoin="round" d="M3 5a2 2 0 012-2h3.28a1 1 0 01.948.684l1.498 4.493a1 1 0 01-.502 1.21l-2.257 1.13a11.042 11.042 0 005.516 5.516l1.13-2.257a1 1 0 011.21-.502l4.493 1.498a1 1 0 01.684.949V19a2 2 0 01-2 2h-1C9.716 21 3 14.284 3 6V5z" />
-          </svg>
+        <h3 className="text-2xl font-bold text-gray-900">Get your exact price</h3>
+        {!data.leadSaved && <p className="mt-2 text-gray-700">We couldn&apos;t save your details just now, so please call us.</p>}
+        <a href={`tel:${BRAND.phone}`} className="btn-primary mt-4 !inline-flex px-10 py-4 text-lg">
           Call {BRAND.phone}
         </a>
       </div>
+
+      <EstimateDetails estimate={estimate} leaseFits={leaseFits} roof={data.roof} notes={notes} />
     </div>
   );
 }

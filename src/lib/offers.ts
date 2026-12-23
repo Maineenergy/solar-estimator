@@ -1,3 +1,5 @@
+import { MaineEstimate, RATE_GROWTH } from './estimate';
+
 /** Terms for bill match and bill swap, the two $0 today options on the results page. */
 export const LOANS = {
   /** Stays false until the terms and the ad rules are checked. While false, both options are hidden on the live site. */
@@ -52,4 +54,35 @@ export function billMatch(
     totalPaid += payment;
   }
   return null;
+}
+
+/** The numbers behind the payment cards, shared with the "How we got these numbers" section */
+export function programFacts(estimate: MaineEstimate, leaseFits: boolean) {
+  const { powerCharge, connectionFee: fee, coverage, yearlyProduction } = estimate;
+  const onLease = leaseFits && LOANS.price === 'lease';
+  const loanPrice = onLease ? estimate.lease.price : estimate.cash.price;
+
+  // Whole dollars that still add up to the bill
+  const coversAll = coverage >= 0.98;
+  const powerNow = Math.round(powerCharge);
+  const powerLeft = coversAll ? 0 : Math.round(powerCharge * (1 - coverage));
+
+  // Bill match only works when the loan's required payment is no more than the power charge it replaces
+  const matchRequired = monthlyPayment(loanPrice, LOANS.matchAprPercent, LOANS.matchYears);
+  const match =
+    SHOW_LOANS && Math.ceil(matchRequired) <= powerNow - powerLeft
+      ? billMatch(loanPrice, powerCharge * coverage, RATE_GROWTH, LOANS.matchAprPercent, LOANS.matchYears)
+      : null;
+
+  return {
+    onLease,
+    loanPrice,
+    coversAll,
+    powerNow,
+    powerLeft,
+    billNow: powerNow + fee,
+    match,
+    // The $0 needs a roof that covers all the power and enough SRECs to pay the connection fee
+    zeroAfter: coversAll && srecsCoverFee(yearlyProduction, fee),
+  };
 }

@@ -92,7 +92,7 @@ export default function CalculatorFlow() {
   // ── Standard calculator card ───────────────────────────────────────────────
   return (
     <div className="min-h-screen bg-gray-100 flex items-start justify-center pt-20 pb-8 px-4">
-      <div className={`calculator-card w-full ${step === 'results' ? 'max-w-4xl' : 'max-w-lg'}`}>
+      <div className={`calculator-card w-full ${step === 'results' ? 'max-w-5xl' : 'max-w-lg'}`}>
         {renderStep()}
       </div>
     </div>
