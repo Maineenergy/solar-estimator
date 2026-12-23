@@ -3,7 +3,7 @@ export const LOANS = {
   /** Stays false until the terms and the ad rules are checked. While false, both options are hidden on the live site. */
   final: false,
   /** Estimated yearly interest rate, in percent */
-  aprPercent: 9,
+  aprPercent: 7.25,
   /** Bill swap length. Bill match runs until it's paid off. */
   swapYears: 20,
   /** Which price is borrowed: 'lease' for the prepaid lease price, 'cash' for the regular cash price */
