@@ -1,5 +1,5 @@
 import { formatCurrency, formatRateGrowth, MaineEstimate, RATE_GROWTH, savingsInYear } from '@/lib/estimate';
-import { billMatch, LOANS, monthlyPayment, SHOW_LOANS } from '@/lib/offers';
+import { billMatch, LOANS, monthlyPayment, SHOW_LOANS, srecsCoverFee } from '@/lib/offers';
 
 const YEARS = 25;
 const WIDTH = 210;
@@ -72,6 +72,8 @@ interface Program {
   payToday: number;
   /** Solar payment each month at the start */
   payment: number;
+  /** What's left to pay each month once solar is paid off, shown in its own box */
+  after?: { label: string; amount: string };
   closing: string;
   highlight?: boolean;
   chart: Pick<ChartProps, 'payments' | 'paidOffYear' | 'onePayment' | 'label'>;
@@ -96,7 +98,7 @@ export default function PaymentPrograms({ estimate, leaseFits }: { estimate: Mai
   const powerNow = Math.round(powerCharge);
   const coversAll = coverage >= 0.98;
   const powerLeft = coversAll ? 0 : Math.round(powerCharge * (1 - coverage));
-  const stillLeft = coversAll ? `only ${formatCurrency(fee)}` : `${formatCurrency(fee + powerLeft)} a month`;
+  const stillLeft = coversAll ? `only the ${formatCurrency(fee)} fee` : `${formatCurrency(fee + powerLeft)} a month`;
 
   const programs: Program[] = [
     {
@@ -117,6 +119,8 @@ export default function PaymentPrograms({ estimate, leaseFits }: { estimate: Mai
   // Bill match: the power part of the old bill goes to solar until it's paid off
   const matchPayment = powerCharge * coverage;
   const payment = powerNow - powerLeft;
+  // The $0 needs a roof that covers all the power and enough SRECs to pay the connection fee
+  const zeroAfter = coversAll && srecsCoverFee(estimate.yearlyProduction, fee);
   const matchRequired = monthlyPayment(loanPrice, LOANS.matchAprPercent, LOANS.matchYears);
   const match =
     SHOW_LOANS && Math.ceil(matchRequired) <= payment
@@ -125,10 +129,16 @@ export default function PaymentPrograms({ estimate, leaseFits }: { estimate: Mai
   if (match) {
     programs.push({
       name: 'Bill match',
-      headline: `Change nothing. Paid off in about ${toHalf(match.years)} years.`,
+      headline: `Pay the same as you pay ${utility} now for about ${toHalf(match.years)} years. ${
+        zeroAfter ? 'Then no more electric costs.*' : `Then ${stillLeft}.`
+      }`,
       payToday: 0,
       payment,
-      closing: `Same as you pay ${utility} now. Then ${stillLeft}.`,
+      after: {
+        label: `After about ${toHalf(match.years)} years`,
+        amount: zeroAfter ? '$0 a month*' : `${formatCurrency(fee + powerLeft)} a month`,
+      },
+      closing: `What you paid ${utility} for power goes to solar.`,
       highlight: true,
       chart: {
         payments: years.map((year) => matchPayment * (1 + RATE_GROWTH) ** year * Math.min(1, Math.max(0, match.years - year))),
@@ -170,10 +180,10 @@ export default function PaymentPrograms({ estimate, leaseFits }: { estimate: Mai
         {programs.map((program) => (
           <div
             key={program.name}
-            className={`rounded-xl bg-white p-3.5 ${program.highlight ? 'border-2 border-blue-500' : 'border border-gray-200'}`}
+            className={`flex flex-col rounded-xl bg-white p-3.5 ${program.highlight ? 'border-2 border-blue-500' : 'border border-gray-200'}`}
           >
             <p className="text-sm text-gray-600">{program.name}</p>
-            <h4 className="mt-0.5 mb-2.5 text-lg font-semibold leading-snug text-gray-900 md:min-h-[4.7rem] lg:min-h-[3.1rem]">{program.headline}</h4>
+            <h4 className={`mt-0.5 mb-2.5 text-lg font-semibold leading-snug text-gray-900 ${match ? 'md:min-h-[6.2rem] lg:min-h-[4.7rem]' : ''}`}>{program.headline}</h4>
             <div className="mb-3 rounded-lg bg-gray-100 px-3 py-2.5">
               <p className="text-sm text-gray-600">{program.payTodayLabel ?? 'Pay today'}</p>
               <p className="text-3xl font-bold leading-tight text-gray-900">{formatCurrency(program.payToday)}</p>
@@ -182,10 +192,16 @@ export default function PaymentPrograms({ estimate, leaseFits }: { estimate: Mai
               <p className="text-sm text-gray-600">Your monthly bill</p>
               <p className="text-3xl font-bold leading-tight text-gray-900">{formatCurrency(powerLeft + program.payment + fee)}</p>
             </div>
-            <div className="mx-auto max-w-xs">
+            {program.after && (
+              <div className="mb-3 rounded-lg bg-emerald-50 px-3 py-2.5 text-emerald-800">
+                <p className="text-sm">{program.after.label}</p>
+                <p className="text-3xl font-bold leading-tight">{program.after.amount}</p>
+              </div>
+            )}
+            <div className="mx-auto mt-auto w-full max-w-xs">
               <ProgramChart charges={charges} savings={savings} {...program.chart} label={`${program.chart.label}, while ${climb}`} />
             </div>
-            <p className="mt-1.5 text-sm text-gray-600">{program.closing}</p>
+            <p className={`mt-1.5 text-sm text-gray-600 ${match ? 'md:min-h-10' : ''}`}>{program.closing}</p>
           </div>
         ))}
       </div>
@@ -202,6 +218,12 @@ export default function PaymentPrograms({ estimate, leaseFits }: { estimate: Mai
         </span>
       </div>
 
+      {match && zeroAfter && (
+        <p className="mt-2.5 text-xs leading-relaxed text-gray-500">
+          *After selling your SRECs, which we estimate cover {utility === 'your utility' ? "your utility's" : possessive} connection fee, about{' '}
+          {formatCurrency(fee)} a month today. SREC prices change.
+        </p>
+      )}
       <p className="mt-2.5 text-xs leading-relaxed text-gray-500">
         Estimates, not a quote, based on a {formatCurrency(billNow)} {utility === 'your utility' ? 'electric' : utility} bill with rates rising{' '}
         {formatRateGrowth()} a year. Bills include the {formatCurrency(fee)} connection fee at today&apos;s price

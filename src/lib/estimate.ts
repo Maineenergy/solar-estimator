@@ -113,6 +113,8 @@ export interface MaineEstimate {
   powerCharge: number;
   /** Monthly charge that stays with or without solar */
   connectionFee: number;
+  /** kWh the panels make in the first year */
+  yearlyProduction: number;
   /** Share of the home's power that solar covers. Below 1 when the roof is too small. */
   coverage: number;
   /** Typical roof, bought outright */
@@ -190,6 +192,7 @@ export function estimateMaineSolar(
     firstYearSavings: toHundred(firstYearSavings),
     powerCharge: bill - rate.fixed,
     connectionFee: Math.round(rate.fixed),
+    yearlyProduction: systemKw * kwhPerKw,
     coverage,
     cash: cashOption(systemKw, firstYearSavings),
     lease: leaseOption(systemKw, firstYearSavings),

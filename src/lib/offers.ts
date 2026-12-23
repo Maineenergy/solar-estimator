@@ -15,6 +15,16 @@ export const LOANS = {
   price: 'lease' as 'lease' | 'cash',
 };
 
+/**
+ * Solar renewable energy certificates: one per 1,000 kWh. Recent prices run about $30 to $40 each.
+ * Before launch: confirm that the homeowner, not the leasing company, owns them under the prepaid lease.
+ */
+const SREC_PRICE = 40;
+
+/** True when selling the SRECs roughly pays the utility's connection fee */
+export const srecsCoverFee = (yearlyProduction: number, monthlyFee: number) =>
+  (yearlyProduction / 1000) * SREC_PRICE >= monthlyFee * 12;
+
 /** Vercel sets SITE_ENV to production only on the live site */
 export const SHOW_LOANS = LOANS.final || process.env.SITE_ENV !== 'production';
 
