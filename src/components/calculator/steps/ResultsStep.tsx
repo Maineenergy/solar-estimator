@@ -3,15 +3,9 @@
 import { useCalculator } from '@/context/CalculatorContext';
 import { BRAND } from '@/lib/calculator-config';
 import {
-  estimateMaineSolar, formatCurrency, formatRateGrowth, LEASE_DISCOUNT, LONG_RUN_YEARS, LOW_RATE_GROWTH, RATE_GROWTH, Roof,
+  estimateMaineSolar, formatCurrency, formatRateGrowth, LEASE_DISCOUNT, LONG_RUN_YEARS, LOW_RATE_GROWTH, Roof,
 } from '@/lib/estimate';
-import { BILL_MATCH, BILL_SWAP, billMatchYears, monthlyPayment, showOffer } from '@/lib/offers';
-
-function ExampleTerms() {
-  return (
-    <span className="ml-2 rounded bg-yellow-200 px-1.5 py-0.5 text-xs font-semibold text-yellow-900">Example terms</span>
-  );
-}
+import PaymentPrograms from '../PaymentPrograms';
 
 /** Differences smaller than this are too close to call */
 const CLEAR_DIFFERENCE = 0.05;
@@ -56,13 +50,12 @@ export default function ResultsStep() {
     data.hasSolar !== 'Yes' &&
     data.homeType !== 'Condo' &&
     data.homeType !== 'Mobile Home';
-  const main = leaseFits ? estimate.lease : estimate.cash;
   const sunny = leaseFits ? estimate.sunnyLease : estimate.sunnyCash;
 
+  /** What someone paying up front would pay, the same price as the Cash card */
+  const upFront = leaseFits ? estimate.lease : estimate.cash;
+
   const { longRun, longRunLowGrowth } = estimate;
-  const swapPayment = monthlyPayment(estimate.cash.price, BILL_SWAP.aprPercent, BILL_SWAP.years);
-  const matchPayment = estimate.monthlyBill * estimate.coverage;
-  const matchYears = billMatchYears(main.price, matchPayment, RATE_GROWTH, BILL_MATCH.aprPercent);
 
   // Things about this home that the estimate leaves out
   const notes: string[] = [];
@@ -107,8 +100,8 @@ export default function ResultsStep() {
             <p className="text-2xl font-black text-gray-900">{formatCurrency(longRun.utilityPower)}*</p>
           </div>
           <div className="rounded-lg bg-green-50 px-2 py-4">
-            <p className="text-sm font-semibold text-gray-700">Solar, paid in cash</p>
-            <p className="text-2xl font-black text-green-600">{formatCurrency(estimate.cash.price)}*</p>
+            <p className="text-sm font-semibold text-gray-700">Solar, paid up front</p>
+            <p className="text-2xl font-black text-green-600">{formatCurrency(upFront.price)}*</p>
             {/* Too big to leave in the footnote when the roof only covers part of the home */}
             {coverage < 98 && (
               <p className="mt-1 text-sm font-semibold text-gray-700">
@@ -136,57 +129,11 @@ export default function ResultsStep() {
 
       <p className="text-center text-sm text-gray-700">
         Estimated system: <b>{estimate.systemKw.toFixed(1)} kW</b>, about {estimate.panels} panels. First-year savings on your
-        bill: about <b>{formatCurrency(estimate.firstYearSavings)}</b>.
+        bill: about <b>{formatCurrency(estimate.firstYearSavings)}</b>. Paid up front, it pays for itself in about{' '}
+        <b>{upFront.paybackYears} years</b>.
       </p>
 
-      {/* Ways to pay */}
-      <div className="space-y-3">
-        <h3 className="font-bold text-gray-900">Ways to pay for it</h3>
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <div className="rounded-xl border border-gray-200 bg-gray-50 p-4">
-            <h4 className="font-bold text-gray-800">Cash</h4>
-            <p className="text-2xl font-black text-gray-900">about {formatCurrency(estimate.cash.price)}</p>
-            <p className="text-sm text-gray-600">Paid back in about {estimate.cash.paybackYears} years.</p>
-          </div>
-          {leaseFits && (
-            <div className="rounded-xl border border-green-200 bg-green-50 p-4">
-              <h4 className="font-bold text-gray-800">Prepaid lease</h4>
-              <p className="text-2xl font-black text-green-700">about {formatCurrency(estimate.lease.price)}</p>
-              <p className="text-sm text-gray-600">Paid back in about {estimate.lease.paybackYears} years.</p>
-            </div>
-          )}
-          {showOffer(BILL_SWAP) && (
-            <div className="rounded-xl border border-blue-200 bg-blue-50 p-4">
-              <h4 className="font-bold text-gray-800">Bill swap{!BILL_SWAP.final && <ExampleTerms />}</h4>
-              <p className="text-2xl font-black text-blue-700">about {formatCurrency(swapPayment)} a month</p>
-              <p className="text-sm text-gray-600">
-                A loan payment in place of {coverage < 98 ? 'part' : 'most'} of your {formatCurrency(estimate.monthlyBill)} bill. You&apos;d still pay{' '}
-                {estimate.utilityLabel} about {formatCurrency(estimate.billAfterSolar)} a month.
-              </p>
-              <p className="text-xs text-gray-500 mt-1">
-                {BILL_SWAP.years * 12} payments at {BILL_SWAP.aprPercent}% APR with nothing down, about{' '}
-                {formatCurrency(Math.round((swapPayment * BILL_SWAP.years * 12) / 100) * 100)} in total. You need to be approved.
-              </p>
-            </div>
-          )}
-          {showOffer(BILL_MATCH) && matchYears !== null && (
-            <div className="rounded-xl border border-orange-200 bg-orange-50 p-4">
-              <h4 className="font-bold text-gray-800">Bill match{!BILL_MATCH.final && <ExampleTerms />}</h4>
-              <p className="text-2xl font-black text-orange-600">paid off in about {matchYears.toFixed(1)} years</p>
-              <p className="text-sm text-gray-600">
-                Pay toward solar {coverage < 98 ? 'the part of your bill it covers' : <>what you&apos;d have paid {estimate.utilityLabel}</>}:{' '}
-                {formatCurrency(matchPayment)} a month now, going up {formatRateGrowth()} a year.
-              </p>
-              <p className="text-xs text-gray-500 mt-1">
-                Based on the {leaseFits ? 'prepaid lease' : 'cash'} price{' '}
-                {BILL_MATCH.aprPercent === 0 ? 'with no interest' : `at ${BILL_MATCH.aprPercent}% APR`}.{' '}
-                What you&apos;d still pay{' '}
-                {estimate.utilityLabel}, about {formatCurrency(estimate.billAfterSolar)} a month, is on top.
-              </p>
-            </div>
-          )}
-        </div>
-      </div>
+      <PaymentPrograms estimate={estimate} leaseFits={leaseFits} />
 
       {!data.roof && (<p className="text-sm text-gray-700">
         <b>Sunny, south-facing roof?</b> You&apos;d need fewer panels. {leaseFits ? 'The prepaid lease' : 'The cash price'} would be
@@ -199,7 +146,12 @@ export default function ResultsStep() {
           <p>
             The federal tax credit for homeowners has ended. A leasing company can still claim a business credit and takes
             about {Math.round(LEASE_DISCOUNT * 100)}% off for you. You don&apos;t claim a credit yourself. The lease needs US-made equipment that
-            costs more, so the price above is after both.
+            costs more.
+          </p>
+          <p>
+            After both, yours would be about <b>{formatCurrency(estimate.lease.price)}</b> up front and pay for itself in about{' '}
+            <b>{estimate.lease.paybackYears} years</b>. Buying the system outright with standard equipment would be about{' '}
+            <b>{formatCurrency(estimate.cash.price)}</b> and take about <b>{estimate.cash.paybackYears} years</b>.
           </p>
           <p>
             The leasing company owns the system for about five years, then it becomes yours. You need to be approved, the

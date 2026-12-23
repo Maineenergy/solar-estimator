@@ -70,7 +70,7 @@ export interface Roof {
 }
 
 /** What solar takes off the electric bill in a given year, counting from 0 */
-const savingsInYear = (firstYearSavings: number, growth: number, year: number) =>
+export const savingsInYear = (firstYearSavings: number, growth: number, year: number) =>
   firstYearSavings * (1 + growth) ** year * (1 - PANEL_AGING * year);
 
 function yearsToPayBack(cost: number, firstYearSavings: number, growth: number): number {
@@ -103,18 +103,16 @@ export interface LongRun {
 export const LOW_RATE_GROWTH = 0.03;
 
 export interface MaineEstimate {
-  /** The bill the estimate is based on, in dollars a month */
-  monthlyBill: number;
   longRun: LongRun;
   longRunLowGrowth: LongRun;
   utilityLabel: string;
   systemKw: number;
   panels: number;
   firstYearSavings: number;
+  /** Part of the monthly bill that is for power, not rounded */
+  powerCharge: number;
   /** Monthly charge that stays with or without solar */
   connectionFee: number;
-  /** Average monthly bill in the first year with solar */
-  billAfterSolar: number;
   /** Share of the home's power that solar covers. Below 1 when the roof is too small. */
   coverage: number;
   /** Typical roof, bought outright */
@@ -126,7 +124,7 @@ export interface MaineEstimate {
   sunnyLease: PriceOption;
 }
 
-const toHundred = (n: number) => Math.round(n / 100) * 100;
+export const toHundred = (n: number) => Math.round(n / 100) * 100;
 
 const panelsFor = (kwhPerYear: number, kwhPerKw: number) =>
   Math.max(1, Math.ceil(kwhPerYear / kwhPerKw / PANEL_KW));
@@ -184,15 +182,14 @@ export function estimateMaineSolar(
   const firstYearSavings = firstYearPower * coverage;
 
   return {
-    monthlyBill: bill,
     longRun: longRun(firstYearPower, firstYearSavings, RATE_GROWTH),
     longRunLowGrowth: longRun(firstYearPower, firstYearSavings, LOW_RATE_GROWTH),
     utilityLabel: rate.label,
     systemKw: Math.round(systemKw * 10) / 10,
     panels,
     firstYearSavings: toHundred(firstYearSavings),
+    powerCharge: bill - rate.fixed,
     connectionFee: Math.round(rate.fixed),
-    billAfterSolar: Math.round(bill - firstYearSavings / 12),
     coverage,
     cash: cashOption(systemKw, firstYearSavings),
     lease: leaseOption(systemKw, firstYearSavings),

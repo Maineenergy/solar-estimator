@@ -1,25 +1,17 @@
-/**
- * Terms for the two monthly options on the results page.
- *
- * `final: false` means the numbers are examples. They show on test versions with an "Example terms" label,
- * and the whole option stays hidden on the live site until `final` is true.
- */
-export const BILL_SWAP = {
+/** Terms for bill match and bill swap, the two $0 today options on the results page. */
+export const LOANS = {
+  /** Stays false until the terms and the ad rules are checked. While false, both options are hidden on the live site. */
   final: false,
-  /** Yearly loan rate, in percent */
-  aprPercent: 4.5,
-  years: 20,
+  /** Estimated yearly interest rate, in percent */
+  aprPercent: 9,
+  /** Bill swap length. Bill match runs until it's paid off. */
+  swapYears: 20,
+  /** Which price is borrowed: 'lease' for the prepaid lease price, 'cash' for the regular cash price */
+  price: 'lease' as 'lease' | 'cash',
 };
 
-export const BILL_MATCH = {
-  final: false,
-  /** Yearly rate charged on what is still owed, in percent. 0 means no interest. */
-  aprPercent: 0,
-};
-
-const IS_LIVE_SITE = process.env.SITE_ENV === 'production';
-
-export const showOffer = (offer: { final: boolean }) => offer.final || !IS_LIVE_SITE;
+/** Vercel sets SITE_ENV to production only on the live site */
+export const SHOW_LOANS = LOANS.final || process.env.SITE_ENV !== 'production';
 
 /** Equal monthly payment that clears a loan */
 export function monthlyPayment(amount: number, aprPercent: number, years: number): number {
@@ -29,16 +21,20 @@ export function monthlyPayment(amount: number, aprPercent: number, years: number
 }
 
 /**
- * Years to clear `amount` by paying the old electric bill toward solar each month, with the payment going up
- * once a year as the electric bill would have. Null when it takes more than 30 years.
+ * Clears `amount` by paying `monthlyPower` toward it, with the payment going up once a year as the electric
+ * rate would have. Null when it takes more than 30 years.
  */
-export function billMatchYears(amount: number, monthlyBill: number, growth: number, aprPercent: number): number | null {
+export function billMatch(
+  amount: number, monthlyPower: number, growth: number, aprPercent: number
+): { years: number; totalPaid: number } | null {
   let owed = amount;
+  let totalPaid = 0;
   for (let month = 0; month < 360; month++) {
     owed *= 1 + aprPercent / 1200;
-    const payment = monthlyBill * (1 + growth) ** Math.floor(month / 12);
-    if (payment >= owed) return (month + owed / payment) / 12;
+    const payment = monthlyPower * (1 + growth) ** Math.floor(month / 12);
+    if (payment >= owed) return { years: (month + owed / payment) / 12, totalPaid: totalPaid + owed };
     owed -= payment;
+    totalPaid += payment;
   }
   return null;
 }
