@@ -118,9 +118,13 @@ export default function PaymentPrograms({ estimate, leaseFits }: { estimate: Mai
 
   // Bill match: the power part of the old bill goes to solar until it's paid off
   const matchPayment = powerCharge * coverage;
-  const match = SHOW_LOANS ? billMatch(loanPrice, matchPayment, RATE_GROWTH, LOANS.matchAprPercent, LOANS.matchYears) : null;
+  const payment = powerNow - powerLeft;
+  const matchRequired = monthlyPayment(loanPrice, LOANS.matchAprPercent, LOANS.matchYears);
+  const match =
+    SHOW_LOANS && Math.ceil(matchRequired) <= payment
+      ? billMatch(loanPrice, matchPayment, RATE_GROWTH, LOANS.matchAprPercent, LOANS.matchYears)
+      : null;
   if (match) {
-    const payment = powerNow - powerLeft;
     programs.push({
       name: 'Bill match',
       headline: `Change nothing. Paid off in about ${toHalf(match.years)} years.`,
@@ -221,7 +225,7 @@ export default function PaymentPrograms({ estimate, leaseFits }: { estimate: Mai
             ? `Bill match uses an estimated ${LOANS.matchAprPercent}% interest rate and bill swap an estimated ${LOANS.swapAprPercent}%.`
             : `Bill swap uses an estimated ${LOANS.swapAprPercent}% interest rate.`}{' '}
           We recommend getting your own loan for better rates.
-          {!match && ` Bill match isn't shown because this house would take more than ${LOANS.matchYears} years to pay it off.`}
+          {!match && ` Bill match isn't shown because on this house it would cost more a month than you pay now.`}
         </p>
       )}
 
@@ -235,8 +239,8 @@ export default function PaymentPrograms({ estimate, leaseFits }: { estimate: Mai
             {formatCurrency(loanPrice)}, and you need to be approved.
             {match && (
               <>
-                {' '}The bill match payment goes up as {possessive} rates would have until it&apos;s paid off, about{' '}
-                {formatCurrency(toHundred(match.totalPaid))} in total.
+                {' '}The bill match payoff time assumes you pay each year what {utility} would have charged. That loan runs{' '}
+                {LOANS.matchYears} years.
               </>
             )}
             {' '}Bill swap is {LOANS.swapYears * 12} payments, about {formatCurrency(toHundred(exactSwapPayment * LOANS.swapYears * 12))} in total.

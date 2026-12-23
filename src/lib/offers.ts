@@ -2,9 +2,12 @@
 export const LOANS = {
   /** Stays false until the terms and the ad rules are checked. While false, both options are hidden on the live site. */
   final: false,
-  /** Bill match: estimated yearly interest rate in percent, and the loan's length. It has to be paid off by then. */
+  /**
+   * Bill match: estimated yearly interest rate in percent, and the loan's length. The customer can pay extra to finish
+   * early. The option only works when the required payment is below what they'd pay the utility for that power.
+   */
   matchAprPercent: 6.5,
-  matchYears: 10,
+  matchYears: 15,
   /** Bill swap: estimated yearly interest rate in percent, and the loan's length */
   swapAprPercent: 7.25,
   swapYears: 20,
@@ -23,8 +26,8 @@ export function monthlyPayment(amount: number, aprPercent: number, years: number
 }
 
 /**
- * Clears `amount` by paying `monthlyPower` toward it, with the payment going up once a year as the electric
- * rate would have. Null when it isn't paid off within `maxYears`.
+ * Clears `amount` by choosing to pay `monthlyPower` toward it, going up once a year as the electric rate would have.
+ * Null when it isn't paid off within `maxYears`.
  */
 export function billMatch(
   amount: number, monthlyPower: number, growth: number, aprPercent: number, maxYears: number
