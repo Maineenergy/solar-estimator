@@ -2,9 +2,11 @@
 export const LOANS = {
   /** Stays false until the terms and the ad rules are checked. While false, both options are hidden on the live site. */
   final: false,
-  /** Estimated yearly interest rate, in percent */
-  aprPercent: 7.25,
-  /** Bill swap length. Bill match runs until it's paid off. */
+  /** Bill match: estimated yearly interest rate in percent, and the loan's length. It has to be paid off by then. */
+  matchAprPercent: 6.5,
+  matchYears: 10,
+  /** Bill swap: estimated yearly interest rate in percent, and the loan's length */
+  swapAprPercent: 7.25,
   swapYears: 20,
   /** Which price is borrowed: 'lease' for the prepaid lease price, 'cash' for the regular cash price */
   price: 'lease' as 'lease' | 'cash',
@@ -22,14 +24,14 @@ export function monthlyPayment(amount: number, aprPercent: number, years: number
 
 /**
  * Clears `amount` by paying `monthlyPower` toward it, with the payment going up once a year as the electric
- * rate would have. Null when it takes more than 30 years.
+ * rate would have. Null when it isn't paid off within `maxYears`.
  */
 export function billMatch(
-  amount: number, monthlyPower: number, growth: number, aprPercent: number
+  amount: number, monthlyPower: number, growth: number, aprPercent: number, maxYears: number
 ): { years: number; totalPaid: number } | null {
   let owed = amount;
   let totalPaid = 0;
-  for (let month = 0; month < 360; month++) {
+  for (let month = 0; month < maxYears * 12; month++) {
     owed *= 1 + aprPercent / 1200;
     const payment = monthlyPower * (1 + growth) ** Math.floor(month / 12);
     if (payment >= owed) return { years: (month + owed / payment) / 12, totalPaid: totalPaid + owed };

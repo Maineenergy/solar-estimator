@@ -118,7 +118,7 @@ export default function PaymentPrograms({ estimate, leaseFits }: { estimate: Mai
 
   // Bill match: the power part of the old bill goes to solar until it's paid off
   const matchPayment = powerCharge * coverage;
-  const match = SHOW_LOANS ? billMatch(loanPrice, matchPayment, RATE_GROWTH, LOANS.aprPercent) : null;
+  const match = SHOW_LOANS ? billMatch(loanPrice, matchPayment, RATE_GROWTH, LOANS.matchAprPercent, LOANS.matchYears) : null;
   if (match) {
     const payment = powerNow - powerLeft;
     programs.push({
@@ -138,7 +138,7 @@ export default function PaymentPrograms({ estimate, leaseFits }: { estimate: Mai
   }
 
   // Bill swap: a fixed loan payment
-  const exactSwapPayment = monthlyPayment(loanPrice, LOANS.aprPercent, LOANS.swapYears);
+  const exactSwapPayment = monthlyPayment(loanPrice, LOANS.swapAprPercent, LOANS.swapYears);
   const swapPayment = Math.round(exactSwapPayment);
   if (SHOW_LOANS) {
     const lowerNow = swapPayment + powerLeft + fee < billNow;
@@ -171,7 +171,7 @@ export default function PaymentPrograms({ estimate, leaseFits }: { estimate: Mai
         connection fee. Here&apos;s what happens to it.
       </p>
 
-      <div className={`mt-4 grid gap-3 ${programs.length > 1 ? 'md:grid-cols-3' : ''}`}>
+      <div className={`mt-4 grid gap-3 ${programs.length === 3 ? 'md:grid-cols-3' : programs.length === 2 ? 'md:grid-cols-2' : ''}`}>
         {programs.map((program) => (
           <div
             key={program.name}
@@ -183,7 +183,7 @@ export default function PaymentPrograms({ estimate, leaseFits }: { estimate: Mai
               <p className="text-sm text-gray-600">{program.payTodayLabel ?? 'Pay today'}</p>
               <p className="text-3xl font-bold leading-tight text-gray-900">{formatCurrency(program.payToday)}</p>
             </div>
-            <div className="mx-auto max-w-xs md:max-w-none">
+            <div className="mx-auto max-w-xs">
               <ProgramChart charges={charges} savings={savings} {...program.chart} label={`${program.chart.label}, while ${climb}`} />
             </div>
             <h5 className="mt-3 text-sm font-semibold text-gray-900">Your monthly bill</h5>
@@ -217,8 +217,11 @@ export default function PaymentPrograms({ estimate, leaseFits }: { estimate: Mai
 
       {SHOW_LOANS && (
         <p className="mt-3 text-sm leading-relaxed text-gray-900">
-          Bill match and bill swap use an estimated {LOANS.aprPercent}% interest rate. We recommend getting your own loan for better
-          rates.{!match && ' On this house, bill match would take more than 30 years to pay off, so it isn\'t shown.'}
+          {match
+            ? `Bill match uses an estimated ${LOANS.matchAprPercent}% interest rate and bill swap an estimated ${LOANS.swapAprPercent}%.`
+            : `Bill swap uses an estimated ${LOANS.swapAprPercent}% interest rate.`}{' '}
+          We recommend getting your own loan for better rates.
+          {!match && ` Bill match isn't shown because this house would take more than ${LOANS.matchYears} years to pay it off.`}
         </p>
       )}
 
