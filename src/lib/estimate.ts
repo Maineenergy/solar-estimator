@@ -91,14 +91,12 @@ export interface PriceOption {
 
 export const LONG_RUN_YEARS = 30;
 
-/** Total spent on electricity over LONG_RUN_YEARS. Repairs aren't included. */
+/** Power costs over LONG_RUN_YEARS. The monthly connection fee is left out, because it's the same with or without solar. */
 export interface LongRun {
-  /** Every electric bill, with no solar */
-  withoutSolar: number;
-  /** What the utility still gets after solar: the monthly charge, plus any power the panels don't cover */
-  utilityAfterSolar: number;
-  /** Cash price of solar plus utilityAfterSolar */
-  withSolar: number;
+  /** All the power the home uses, bought from the utility */
+  utilityPower: number;
+  /** Power still bought with solar: what the panels don't cover, which grows a little as they age */
+  powerStillBought: number;
 }
 
 /** Lower rate growth shown beside the main one, so people can see how much the assumption matters */
@@ -113,6 +111,8 @@ export interface MaineEstimate {
   systemKw: number;
   panels: number;
   firstYearSavings: number;
+  /** Monthly charge that stays with or without solar */
+  connectionFee: number;
   /** Average monthly bill in the first year with solar */
   billAfterSolar: number;
   /** Share of the home's power that solar covers. Below 1 when the roof is too small. */
@@ -131,19 +131,14 @@ const toHundred = (n: number) => Math.round(n / 100) * 100;
 const panelsFor = (kwhPerYear: number, kwhPerKw: number) =>
   Math.max(1, Math.ceil(kwhPerYear / kwhPerKw / PANEL_KW));
 
-function longRun(monthlyBill: number, firstYearSavings: number, cashPrice: number, growth: number): LongRun {
-  let withoutSolar = 0;
+function longRun(firstYearPower: number, firstYearSavings: number, growth: number): LongRun {
+  let utilityPower = 0;
   let saved = 0;
   for (let year = 0; year < LONG_RUN_YEARS; year++) {
-    withoutSolar += monthlyBill * 12 * (1 + growth) ** year;
+    utilityPower += firstYearPower * (1 + growth) ** year;
     saved += savingsInYear(firstYearSavings, growth, year);
   }
-  const utilityAfterSolar = toHundred(withoutSolar - saved);
-  return {
-    withoutSolar: toHundred(withoutSolar),
-    utilityAfterSolar,
-    withSolar: toHundred(cashPrice) + utilityAfterSolar,
-  };
+  return { utilityPower: toHundred(utilityPower), powerStillBought: toHundred(utilityPower - saved) };
 }
 
 function priceOption(systemKw: number, perWatt: number, firstYearSavings: number): PriceOption {
@@ -185,21 +180,21 @@ export function estimateMaineSolar(
   const systemKw = panels * PANEL_KW;
   const coverage = Math.min(1, (systemKw * kwhPerKw) / kwhPerYear);
   const sunnyKw = panelsFor(kwhPerYear, KWH_PER_KW_SUNNY) * PANEL_KW;
-  const firstYearSavings = (bill - rate.fixed) * 12 * coverage;
-
-  const cash = cashOption(systemKw, firstYearSavings);
+  const firstYearPower = (bill - rate.fixed) * 12;
+  const firstYearSavings = firstYearPower * coverage;
 
   return {
     monthlyBill: bill,
-    longRun: longRun(bill, firstYearSavings, cash.price, RATE_GROWTH),
-    longRunLowGrowth: longRun(bill, firstYearSavings, cash.price, LOW_RATE_GROWTH),
+    longRun: longRun(firstYearPower, firstYearSavings, RATE_GROWTH),
+    longRunLowGrowth: longRun(firstYearPower, firstYearSavings, LOW_RATE_GROWTH),
     utilityLabel: rate.label,
     systemKw: Math.round(systemKw * 10) / 10,
     panels,
     firstYearSavings: toHundred(firstYearSavings),
+    connectionFee: Math.round(rate.fixed),
     billAfterSolar: Math.round(bill - firstYearSavings / 12),
     coverage,
-    cash,
+    cash: cashOption(systemKw, firstYearSavings),
     lease: leaseOption(systemKw, firstYearSavings),
     sunnyCash: cashOption(sunnyKw, firstYearSavings),
     sunnyLease: leaseOption(sunnyKw, firstYearSavings),

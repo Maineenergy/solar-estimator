@@ -96,37 +96,41 @@ export default function ResultsStep() {
 
       {data.roof && <RoofVerdict roof={data.roof} />}
 
-      {/* 30 years: staying with the utility against buying solar with cash */}
-      <div className="rounded-xl border border-gray-200 p-4 space-y-4">
-        <h3 className="font-bold text-gray-900 text-center">Your next {LONG_RUN_YEARS} years of electricity</h3>
-        {[
-          { label: `Staying with ${estimate.utilityLabel}`, total: longRun.withoutSolar, bar: 'bg-gray-400' },
-          { label: 'Going solar, paid in cash', total: longRun.withSolar, bar: 'bg-green-500' },
-        ].map(({ label, total, bar }) => (
-          <div key={label}>
-            <div className="flex items-baseline justify-between gap-3">
-              <span className="text-sm font-semibold text-gray-700">{label}</span>
-              <span className="text-xl font-black text-gray-900 whitespace-nowrap">about {formatCurrency(total)}</span>
-            </div>
-            <div className="mt-1 h-3 rounded-full bg-gray-100">
-              <div
-                className={`h-3 rounded-full ${bar}`}
-                style={{ width: `${(100 * total) / Math.max(longRun.withoutSolar, longRun.withSolar)}%` }}
-              />
-            </div>
+      {/* 30 years of utility power against buying solar with cash */}
+      <div className="rounded-xl border border-gray-200 p-4 space-y-3">
+        <h3 className="font-bold text-gray-900 text-center">Cost of power over {LONG_RUN_YEARS} years</h3>
+        <div className="grid grid-cols-2 gap-3 text-center">
+          <div className="rounded-lg bg-gray-100 px-2 py-4">
+            <p className="text-sm font-semibold text-gray-700">
+              {estimate.utilityLabel === 'your utility' ? 'Your utility' : estimate.utilityLabel}
+            </p>
+            <p className="text-2xl font-black text-gray-900">{formatCurrency(longRun.utilityPower)}*</p>
           </div>
-        ))}
-        {longRun.withoutSolar > longRun.withSolar && (
-          <p className="text-center text-lg font-black text-green-600">
-            About {formatCurrency(longRun.withoutSolar - longRun.withSolar)} less with solar
-          </p>
-        )}
+          <div className="rounded-lg bg-green-50 px-2 py-4">
+            <p className="text-sm font-semibold text-gray-700">Solar, paid in cash</p>
+            <p className="text-2xl font-black text-green-600">{formatCurrency(estimate.cash.price)}*</p>
+            {/* Too big to leave in the footnote when the roof only covers part of the home */}
+            {coverage < 98 && (
+              <p className="mt-1 text-sm font-semibold text-gray-700">
+                plus {formatCurrency(longRun.powerStillBought)} for the power your roof can&apos;t cover
+              </p>
+            )}
+          </div>
+        </div>
         <p className="text-xs text-gray-500 leading-relaxed">
-          The solar total is about {formatCurrency(estimate.cash.price)} for the system and{' '}
-          {formatCurrency(longRun.utilityAfterSolar)} still paid to {estimate.utilityLabel}: its monthly charge, plus
-          any power your panels don&apos;t cover as they age. Repairs aren&apos;t included. Both totals assume rates rise {formatRateGrowth()} a year. At{' '}
-          {LOW_RATE_GROWTH * 100}% a year they&apos;d be about {formatCurrency(longRunLowGrowth.withoutSolar)} and{' '}
-          {formatCurrency(longRunLowGrowth.withSolar)}.
+          * With either option, you still pay {estimate.utilityLabel} roughly {formatCurrency(estimate.connectionFee)} a month as your
+          connection fee.{' '}
+          {coverage >= 98 && (
+            <>
+              Panels also make a little less each year, so with solar you&apos;d still buy about{' '}
+              {formatCurrency(longRun.powerStillBought)} of power from {estimate.utilityLabel} over the {LONG_RUN_YEARS} years.
+            </>
+          )}
+        </p>
+        <p className="text-xs text-gray-500 leading-relaxed">
+          These are estimates. They assume electric rates rise {formatRateGrowth()} a year. At {LOW_RATE_GROWTH * 100}% a year, the{' '}
+          {estimate.utilityLabel === 'your utility' ? 'utility' : estimate.utilityLabel} figure would be about{' '}
+          {formatCurrency(longRunLowGrowth.utilityPower)}. Solar repairs aren&apos;t included.
         </p>
       </div>
 

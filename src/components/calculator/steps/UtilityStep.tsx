@@ -5,13 +5,13 @@ import { useCalculator } from '@/context/CalculatorContext';
 interface Utility {
   id: string;
   name: string;
-  short: string;
+  logo?: { src: string; width: number; height: number };
 }
 
 const UTILITIES: Utility[] = [
-  { id: 'Central Maine Power', name: 'Central Maine Power', short: 'CMP' },
-  { id: 'Versant Power', name: 'Versant Power', short: 'Versant' },
-  { id: 'OTHER', name: 'Another utility', short: 'Other' },
+  { id: 'Central Maine Power', name: 'Central Maine Power', logo: { src: '/logos/cmp.png', width: 568, height: 172 } },
+  { id: 'Versant Power', name: 'Versant Power', logo: { src: '/logos/versant.png', width: 420, height: 84 } },
+  { id: 'OTHER', name: 'Another utility' },
 ];
 
 export default function UtilityStep() {
@@ -31,15 +31,15 @@ export default function UtilityStep() {
             key={u.id}
             type="button"
             onClick={() => handleSelect(u.id, u.name)}
-            className={`flex flex-col items-center justify-center gap-3 border-2 rounded-xl p-5 cursor-pointer transition-all duration-150 hover:border-blue-400 hover:bg-blue-50 ${
+            className={`flex flex-col items-center justify-center gap-3 border-2 rounded-xl px-3 py-5 cursor-pointer transition-all duration-150 hover:border-blue-400 hover:bg-blue-50 ${
               data.utility === u.id
                 ? 'border-blue-400 bg-blue-50'
                 : 'border-gray-200 bg-white'
             }`}
           >
-            {/* Names only. CMP and Versant both require written permission to use their logos. */}
-            <span className="h-12 flex items-center text-2xl font-black text-gray-800 text-center leading-tight">
-              {u.short}
+            {/* Each company's own logo, unchanged. Get written permission from both before launch. */}
+            <span className="h-12 w-full flex items-center justify-center text-2xl font-black text-gray-800">
+              {u.logo ? <img {...u.logo} alt="" className="max-h-12 w-auto max-w-[min(140px,100%)] object-contain mix-blend-multiply" /> : 'Other'}
             </span>
             <span className="text-xs text-gray-600 text-center font-medium leading-tight">
               {u.name}
