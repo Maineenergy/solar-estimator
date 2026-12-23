@@ -3,7 +3,7 @@ export const BRAND = {
   name: 'Solar in Maine',
   company: 'Maine Energy Experts',
   tagline: 'Electric Bill Rising? See How Much Solar Could Save You!',
-  subTagline: 'Find your roof on the map and get a price range for your Maine home',
+  subTagline: 'Find your roof on the map and get a price for your Maine home',
   // Same number as maineenergyexperts.com
   phone: '(207) 331-4957',
   email: 'info@energyexperts.me',

@@ -45,13 +45,20 @@ export async function POST(request: Request) {
   }
 
   const textConsent = body.textConsent === true;
+  const estimate = estimateMaineSolar(monthlyBill, String(lead.utility), String(lead.zip));
   const payload = {
     ...lead,
     phone: `+1${digits}`,
     monthlyBill,
     lat: Number(body.lat) || null,
     lng: Number(body.lng) || null,
-    ...estimateMaineSolar(monthlyBill, String(lead.utility), String(lead.zip)),
+    systemKw: estimate.systemKw,
+    panels: estimate.panels,
+    firstYearSavings: estimate.firstYearSavings,
+    cashPrice: estimate.cash.price,
+    cashPaybackYears: estimate.cash.paybackYears,
+    leasePrice: estimate.lease.price,
+    leasePaybackYears: estimate.lease.paybackYears,
     textConsent,
     consentText: textConsent ? CONSENT_TEXT : '',
     submittedAt: new Date().toISOString(),

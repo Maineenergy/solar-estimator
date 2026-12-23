@@ -2,17 +2,24 @@
 
 import { useCalculator } from '@/context/CalculatorContext';
 import { BRAND } from '@/lib/calculator-config';
-import { estimateMaineSolar, formatCurrency, RATE_GROWTH } from '@/lib/estimate';
+import { estimateMaineSolar, formatCurrency, formatRateGrowth, LEASE_DISCOUNT } from '@/lib/estimate';
 
 export default function ResultsStep() {
   const { data } = useCalculator();
 
   const estimate = estimateMaineSolar(data.monthlyBill || 200, data.utility, data.zip);
   const firstName = data.firstName || 'there';
-  const payback =
-    estimate.paybackLow === estimate.paybackHigh
-      ? `${estimate.paybackLow}`
-      : `${estimate.paybackLow} to ${estimate.paybackHigh}`;
+
+  // The prepaid lease is for homeowners putting a first system on their own house
+  const leaseFits =
+    data.buildingType !== 'Commercial' &&
+    data.ownership !== 'No' &&
+    data.isOwner !== false &&
+    data.hasSolar !== 'Yes' &&
+    data.homeType !== 'Condo' &&
+    data.homeType !== 'Mobile Home';
+  const main = leaseFits ? estimate.lease : estimate.cash;
+  const sunny = leaseFits ? estimate.sunnyLease : estimate.sunnyCash;
 
   // Things about this home that the estimate leaves out
   const notes: string[] = [];
@@ -57,20 +64,45 @@ export default function ResultsStep() {
         </div>
         <div className="rounded-xl border border-gray-100 bg-green-50 p-4 text-center">
           <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-1">Pays For Itself In</p>
-          <p className="text-2xl font-black text-green-600">{payback} yrs</p>
-          <p className="text-xs text-gray-500 mt-0.5">with no tax credit</p>
+          <p className="text-2xl font-black text-green-600">about {main.paybackYears} yrs</p>
+          <p className="text-xs text-gray-500 mt-0.5">{leaseFits ? 'with a prepaid lease' : 'paying cash'}</p>
         </div>
       </div>
 
       <div className="rounded-xl border border-gray-100 bg-gray-50 p-4 text-center">
-        <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-1">Estimated Price</p>
-        <p className="text-2xl font-black text-gray-900">
-          {formatCurrency(estimate.priceLow)} to {formatCurrency(estimate.priceHigh)}
+        <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-1">
+          {leaseFits ? 'Estimated Price With a Prepaid Lease' : 'Estimated Cash Price'}
         </p>
+        <p className="text-2xl font-black text-gray-900">about {formatCurrency(main.price)}</p>
+        {leaseFits && (
+          <p className="text-sm text-gray-600 mt-1">
+            Buying it with cash instead: about {formatCurrency(estimate.cash.price)}, paid back in about {estimate.cash.paybackYears} years.
+          </p>
+        )}
         <p className="text-xs text-gray-500 mt-1">
           You would still pay the {estimate.utilityLabel} monthly charge, about {formatCurrency(estimate.billAfterSolar)}.
         </p>
       </div>
+
+      <p className="text-sm text-gray-700">
+        <b>Sunny, south-facing roof?</b> You&apos;d need fewer panels. That&apos;s about {formatCurrency(sunny.price)}, paid
+        back in about {sunny.paybackYears} years.
+      </p>
+
+      {leaseFits && (
+        <div className="rounded-xl border border-green-200 bg-green-50 p-4 text-sm text-gray-700 space-y-2">
+          <h3 className="font-bold text-gray-800">How the prepaid lease works</h3>
+          <p>
+            The federal tax credit for homeowners has ended. A leasing company can still claim a business credit and takes
+            about {Math.round(LEASE_DISCOUNT * 100)}% off for you. You don&apos;t claim a credit yourself. The lease needs US-made equipment that
+            costs more, so the price above is after both.
+          </p>
+          <p>
+            The leasing company owns the system for about five years, then it becomes yours. You need to be approved, the
+            equipment has to qualify, and under current rules the system has to be running by the end of 2027.
+          </p>
+        </div>
+      )}
 
       {notes.length > 0 && (
         <ul className="rounded-xl border border-orange-200 bg-orange-50 p-4 space-y-2 text-sm text-gray-700">
@@ -81,8 +113,10 @@ export default function ResultsStep() {
       )}
 
       <p className="text-xs text-gray-500 leading-relaxed">
-        This assumes a typical Maine roof, a cash price and rates that rise {RATE_GROWTH * 100}% a year. Shade and
-        the direction your roof faces can change it a lot. See{' '}
+        We assume a typical Maine roof and electric rates that rise {formatRateGrowth()} a year. The Maine average was
+        6.4% a year from 2016 to 2025. If rates rise
+        less, payback takes longer. Loan interest isn&apos;t included. Shade and the direction your roof faces can change
+        it a lot. See{' '}
         <a href="/accuracy" target="_blank" className="underline">how we work it out</a>. It is an estimate, not a quote.
       </p>
 

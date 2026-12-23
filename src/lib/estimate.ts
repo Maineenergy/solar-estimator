@@ -1,11 +1,13 @@
 /**
  * Maine solar estimate.
  *
- * Checked Dec 22, 2026. Update when CMP or Versant rates change.
+ * Checked Dec 23, 2026. Update when CMP or Versant rates change.
  * - CMP delivery: July 2026 tariff. Versant delivery: State of Maine rate table, July 2026.
  * - Supply: 2027 standard offer.
- * - Price per watt: Maine Energy Experts' own 2026 installs without large extras.
- * - Tax credit: none. The homeowner credit ended for installs finished after Dec 31, 2025.
+ * - Price per watt: Maine Energy Experts' usual prices, December 2026.
+ * - Homeowner tax credit: none. It ended for installs finished after Dec 31, 2025 (26 USC 25D(h)).
+ * - Prepaid lease: the leasing company owns the system, claims the business credit (26 USC 48E) and
+ *   takes about 25% off. The system has to be running by Dec 31, 2027. The homeowner never claims a credit.
  */
 
 export interface UtilityRate {
@@ -25,17 +27,21 @@ const VERSANT_NORTH: UtilityRate = { label: 'Versant', fixed: 22.76, included: 1
 /** Assumed. Town-owned and other small utilities differ a lot. */
 const OTHER: UtilityRate = { label: 'electric', fixed: 20, included: 0, delivery: 0.12, supply: 0.1363 };
 
-/** Assumed kWh per year from 1 kW on a typical Maine roof. A sunny south roof makes about 1,250. */
-const KWH_PER_KW = 1100;
+/** Assumed kWh per year from 1 kW of panels */
+export const KWH_PER_KW_TYPICAL = 1100;
+export const KWH_PER_KW_SUNNY = 1250;
 const PANEL_KW = 0.44;
 /** Assumed yearly drop in panel output */
 const PANEL_AGING = 0.005;
 /** Assumed yearly rate increase. Maine averaged 6.4% from 2016 to 2025. */
-export const RATE_GROWTH = 0.03;
+export const RATE_GROWTH = 0.066;
 
-/** [system kW, dollars per watt] */
-const PRICE_LOW: [number, number][] = [[4, 2.95], [6.5, 2.8], [9, 2.8], [12, 2.65]];
-const PRICE_HIGH: [number, number][] = [[4, 3.55], [6.5, 3.25], [9, 3.25], [12, 3.1]];
+/** Roughly what the leasing company takes off the price */
+export const LEASE_DISCOUNT = 0.25;
+/** Usual price per watt with standard equipment, bought outright */
+export const CASH_PRICE_PER_WATT = 2.95;
+/** Usual price per watt with the US-made equipment the lease needs, before the discount */
+export const LEASE_PRICE_PER_WATT = 3.3;
 
 export function isMaineZip(zip: string): boolean {
   return /^(039|04\d)\d{2}$/.test(zip);
@@ -45,18 +51,6 @@ export function getUtilityRate(utilityId: string, zip: string): UtilityRate {
   if (utilityId === 'Central Maine Power') return CMP;
   if (utilityId === 'Versant Power') return zip.startsWith('047') ? VERSANT_NORTH : VERSANT_BANGOR;
   return OTHER;
-}
-
-function interpolate(points: [number, number][], x: number): number {
-  if (x <= points[0][0]) return points[0][1];
-  for (let i = 1; i < points.length; i++) {
-    const [x1, y1] = points[i];
-    if (x < x1) {
-      const [x0, y0] = points[i - 1];
-      return y0 + ((y1 - y0) * (x - x0)) / (x1 - x0);
-    }
-  }
-  return points[points.length - 1][1];
 }
 
 function yearsToPayBack(cost: number, firstYearSavings: number, growth: number): number {
@@ -69,19 +63,44 @@ function yearsToPayBack(cost: number, firstYearSavings: number, growth: number):
   return 40;
 }
 
+/** A price and how long it takes to pay back. Loan interest isn't included. */
+export interface PriceOption {
+  price: number;
+  paybackYears: number;
+}
+
 export interface MaineEstimate {
   utilityLabel: string;
   systemKw: number;
   panels: number;
-  priceLow: number;
-  priceHigh: number;
   firstYearSavings: number;
   billAfterSolar: number;
-  paybackLow: number;
-  paybackHigh: number;
+  /** Typical roof, bought outright */
+  cash: PriceOption;
+  /** Typical roof, prepaid lease price after the discount */
+  lease: PriceOption;
+  /** Sunny south roof, which needs fewer panels */
+  sunnyCash: PriceOption;
+  sunnyLease: PriceOption;
 }
 
 const toHundred = (n: number) => Math.round(n / 100) * 100;
+
+const panelsFor = (kwhPerYear: number, kwhPerKw: number) =>
+  Math.max(1, Math.ceil(kwhPerYear / kwhPerKw / PANEL_KW));
+
+function priceOption(systemKw: number, perWatt: number, firstYearSavings: number): PriceOption {
+  const price = systemKw * 1000 * perWatt;
+  return {
+    price: toHundred(price),
+    paybackYears: Math.round(yearsToPayBack(price, firstYearSavings, RATE_GROWTH)),
+  };
+}
+
+const cashOption = (kw: number, savings: number) => priceOption(kw, CASH_PRICE_PER_WATT, savings);
+
+const leaseOption = (kw: number, savings: number) =>
+  priceOption(kw, LEASE_PRICE_PER_WATT * (1 - LEASE_DISCOUNT), savings);
 
 export function estimateMaineSolar(monthlyBill: number, utilityId: string, zip: string): MaineEstimate {
   const rate = getUtilityRate(utilityId, zip);
@@ -90,24 +109,28 @@ export function estimateMaineSolar(monthlyBill: number, utilityId: string, zip: 
   let kwhPerMonth =
     (bill - rate.fixed + rate.included * rate.delivery) / (rate.delivery + rate.supply);
   if (kwhPerMonth < rate.included) kwhPerMonth = (bill - rate.fixed) / rate.supply;
+  const kwhPerYear = kwhPerMonth * 12;
 
-  const panels = Math.max(1, Math.ceil((kwhPerMonth * 12) / KWH_PER_KW / PANEL_KW));
+  const panels = panelsFor(kwhPerYear, KWH_PER_KW_TYPICAL);
   const systemKw = panels * PANEL_KW;
-  const priceLow = interpolate(PRICE_LOW, systemKw) * systemKw * 1000;
-  const priceHigh = interpolate(PRICE_HIGH, systemKw) * systemKw * 1000;
+  const sunnyKw = panelsFor(kwhPerYear, KWH_PER_KW_SUNNY) * PANEL_KW;
   const firstYearSavings = (bill - rate.fixed) * 12;
 
   return {
     utilityLabel: rate.label,
     systemKw: Math.round(systemKw * 10) / 10,
     panels,
-    priceLow: toHundred(priceLow),
-    priceHigh: toHundred(priceHigh),
     firstYearSavings: toHundred(firstYearSavings),
     billAfterSolar: Math.round(rate.fixed),
-    paybackLow: Math.round(yearsToPayBack(priceLow, firstYearSavings, RATE_GROWTH)),
-    paybackHigh: Math.round(yearsToPayBack(priceHigh, firstYearSavings, RATE_GROWTH)),
+    cash: cashOption(systemKw, firstYearSavings),
+    lease: leaseOption(systemKw, firstYearSavings),
+    sunnyCash: cashOption(sunnyKw, firstYearSavings),
+    sunnyLease: leaseOption(sunnyKw, firstYearSavings),
   };
+}
+
+export function formatRateGrowth(): string {
+  return `${(RATE_GROWTH * 100).toFixed(1)}%`;
 }
 
 export function formatCurrency(value: number): string {

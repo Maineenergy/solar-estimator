@@ -10,7 +10,7 @@ const inter = Inter({ subsets: ['latin'] });
 
 export const metadata: Metadata = {
   title: `Maine Solar Calculator: Price, Savings and Payback | ${BRAND.name}`,
-  description: `Find your roof on the map and see a price range, savings and payback for solar on your Maine home. From ${BRAND.company} in Buxton.`,
+  description: `Find your roof on the map and see a price, savings and payback for solar on your Maine home. From ${BRAND.company} in Buxton.`,
   keywords: 'maine solar calculator, solar cost maine, solar panels maine, solar savings maine',
 };
 
