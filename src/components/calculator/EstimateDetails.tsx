@@ -17,7 +17,7 @@ export function DetailsStar() {
     details.open = true;
     details.scrollIntoView({ behavior: 'smooth' });
   };
-  return <a href={`#${ID}`} onClick={open} aria-label="How we got this number">*</a>;
+  return <a href={`#${ID}`} onClick={open} aria-label="How we got this number" className="align-top text-[0.6em] font-semibold">*</a>;
 }
 
 function Topic({ title, children }: { title: string; children: ReactNode }) {

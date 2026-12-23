@@ -66,11 +66,11 @@ export default function ResultsStep() {
             <p className="font-semibold text-gray-700">
               {estimate.utilityLabel === 'your utility' ? 'Your utility' : estimate.utilityLabel}
             </p>
-            <p className="mt-1 text-3xl font-black text-gray-900 sm:text-5xl">{formatCurrency(longRun.utilityPower)}</p>
+            <p className="mt-1 text-[clamp(1.1rem,6vw,1.5rem)] font-extrabold text-gray-900 sm:text-5xl">{formatCurrency(longRun.utilityPower)}</p>
           </div>
           <div className="rounded-2xl bg-green-50 px-2 py-6 sm:py-8">
             <p className="font-semibold text-gray-700">Solar</p>
-            <p className="mt-1 text-3xl font-black text-green-600 sm:text-5xl">{formatCurrency(solarCost)}<DetailsStar /></p>
+            <p className="mt-1 text-[clamp(1.1rem,6vw,1.5rem)] font-extrabold text-green-600 sm:text-5xl">{formatCurrency(solarCost)}<DetailsStar /></p>
           </div>
         </div>
       </section>

@@ -177,7 +177,7 @@ export default function PaymentPrograms({ estimate, leaseFits }: { estimate: Mai
           >
             <p className="text-sm font-medium text-gray-500">{program.name}</p>
             <h4 className="mb-5 mt-1 text-xl font-bold leading-snug text-gray-900 md:min-h-[3.5rem]">{program.headline}</h4>
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-[6fr_5fr] gap-2">
               <div>
                 <p className="text-sm text-gray-600">Pay today</p>
                 <p className="text-3xl font-bold text-gray-900">{formatCurrency(program.payToday)}</p>
