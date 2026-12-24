@@ -3,6 +3,7 @@
 import React, { createContext, useContext, useState, useCallback, useEffect } from 'react';
 import { CalculatorData, CalculatorStep } from '@/types/calculator';
 import { rememberAdClick } from '@/lib/ad-click';
+import { startTracking, Step, trackStep } from '@/lib/track';
 
 interface CalculatorContextValue {
   step: CalculatorStep;
@@ -35,6 +36,11 @@ const defaultData: CalculatorData = {
   email: '',
   phone: '',
   textConsent: false,
+  consentAt: '',
+  leadId: '',
+  furthestStep: '',
+  website: '',
+  materialsChoice: '',
   leadSaved: false,
   roof: null,
 };
@@ -59,7 +65,20 @@ const STEP_ORDER: CalculatorStep[] = [
   'phone',
   'phone_otp',
   'results',
+  'price-changes',
 ];
+
+/** What reaching each page tells the ad tag. Later steps are reported when the lead is saved. */
+const PAGE_REACHED: Partial<Record<CalculatorStep, Step>> = {
+  loading: 'calculator_started',
+  address: 'bill_entered',
+  'building-type': 'address_confirmed',
+  name: 'contact_started',
+  results: 'results_viewed',
+};
+
+/** randomUUID needs https, so older or odd setups get a plain random number */
+const newId = () => window.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(16).slice(2)}`;
 
 const CalculatorContext = createContext<CalculatorContextValue | null>(null);
 
@@ -68,9 +87,33 @@ export function CalculatorProvider({ children }: { children: React.ReactNode }) 
   const [data, setData] = useState<CalculatorData>(defaultData);
   const [mapCenter, setMapCenter] = useState<{ lat: number; lng: number } | null>(null);
 
-  useEffect(() => rememberAdClick(), []);
+  useEffect(() => {
+    rememberAdClick();
+    startTracking();
+    setData((prev) => ({ ...prev, leadId: newId() }));
+  }, []);
+
+  useEffect(() => {
+    const reached = PAGE_REACHED[step];
+    if (reached) trackStep(reached);
+  }, [step]);
+
+  // The price page gets its own spot in the browser's history, so the back button returns to the estimate
+  useEffect(() => {
+    const onBackOrForward = (event: PopStateEvent) => {
+      const forward = event.state?.simPage === 'price-changes';
+      setStepState((current) => {
+        if (forward && current === 'results') return 'price-changes';
+        return !forward && current === 'price-changes' ? 'results' : current;
+      });
+      window.scrollTo({ top: 0 });
+    };
+    window.addEventListener('popstate', onBackOrForward);
+    return () => window.removeEventListener('popstate', onBackOrForward);
+  }, []);
 
   const setStep = useCallback((newStep: CalculatorStep) => {
+    if (newStep === 'price-changes') window.history.pushState({ simPage: newStep }, '');
     setStepState(newStep);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }, []);

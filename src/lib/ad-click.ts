@@ -1,7 +1,7 @@
 /** Remembers which ad brought the visitor, so the lead in GoHighLevel can be tied back to it. */
 const KEY = 'sim-ad-click';
 const PARAMS = [
-  'gclid', 'gbraid', 'wbraid', 'utm_source', 'utm_medium', 'utm_campaign', 'utm_term', 'utm_content',
+  'gclid', 'gbraid', 'wbraid', 'fbclid', 'utm_source', 'utm_medium', 'utm_campaign', 'utm_term', 'utm_content',
 ];
 
 export function rememberAdClick(): void {

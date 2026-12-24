@@ -1,4 +1,5 @@
 import type { Roof } from '@/lib/estimate';
+import type { LeadStep } from '@/lib/lead-steps';
 
 export type CalculatorStep =
   | 'landing'
@@ -18,7 +19,8 @@ export type CalculatorStep =
   | 'email'
   | 'phone'
   | 'phone_otp'
-  | 'results';
+  | 'results'
+  | 'price-changes';
 
 export interface CalculatorData {
   zip: string;
@@ -41,6 +43,14 @@ export interface CalculatorData {
   email: string;
   phone: string;
   textConsent: boolean;
+  /** When they ticked the text box and sent it, as an ISO time */
+  consentAt: string;
+  /** Random, one per visit, so every save updates the same lead */
+  leadId: string;
+  furthestStep: LeadStep | '';
+  /** Hidden field that people never see. Bots fill it in, and the server then ignores the form. */
+  website: string;
+  materialsChoice: '' | 'US-made' | 'Standard' | 'Not sure';
   leadSaved: boolean;
   roof: Roof | null;
 }

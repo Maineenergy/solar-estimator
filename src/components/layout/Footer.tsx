@@ -9,8 +9,8 @@ export default function Footer() {
   return (
     <footer className="bg-white border-t border-gray-100 mt-auto">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 py-8">
-        {/* The results page has its own, under "How we got these numbers" */}
-        {step !== 'results' && (<p className="text-xs text-gray-500 text-center mb-6 max-w-3xl mx-auto leading-relaxed">
+        {/* The results page has its own, under "How we got these numbers", one tap from the price page */}
+        {step !== 'results' && step !== 'price-changes' && (<p className="text-xs text-gray-500 text-center mb-6 max-w-3xl mx-auto leading-relaxed">
           The information on our website is general in nature and is not intended as a substitute for
           competent legal, financial or electrical engineering advice. As forecasting solar savings involves
           assumptions about future electricity prices you should be aware such estimates are inherently uncertain.

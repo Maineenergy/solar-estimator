@@ -2,6 +2,8 @@
 
 import { useCalculator } from '@/context/CalculatorContext';
 import { BRAND } from '@/lib/calculator-config';
+import { stepNumber } from '@/lib/lead-steps';
+import { furthest, saveLead } from '@/lib/save-lead';
 import { estimateMaineSolar, formatCurrency, LONG_RUN_YEARS } from '@/lib/estimate';
 import EstimateDetails, { DetailsStar } from '../EstimateDetails';
 import PaymentPrograms from '../PaymentPrograms';
@@ -10,7 +12,7 @@ import PaymentPrograms from '../PaymentPrograms';
 const CLEAR_DIFFERENCE = 0.05;
 
 export default function ResultsStep() {
-  const { data } = useCalculator();
+  const { data, setStep, updateData } = useCalculator();
 
   const estimate = estimateMaineSolar(data.monthlyBill || 200, data.utility, data.zip, data.roof);
   const coverage = Math.round(estimate.coverage * 100);
@@ -43,6 +45,14 @@ export default function ResultsStep() {
   if (data.systemType === 'Solar with battery storage') notes.push('This price is for solar only. A battery is extra.');
   if (data.roofType === 'Ground mount') notes.push('These are roof prices. A ground mount usually costs more.');
   if (data.roofRepairs === 'Need to re-roof' || data.roofRepairs === 'Minor repairs') notes.push('Roof work isn\'t in this price.');
+
+  const openPriceChanges = () => {
+    if (stepNumber(data.furthestStep) < stepNumber('price_changes_opened')) {
+      void saveLead('price_changes_opened', data, {}, true);
+      updateData({ furthestStep: furthest(data.furthestStep, 'price_changes_opened') });
+    }
+    setStep('price-changes');
+  };
 
   return (
     <div className="step-enter space-y-12 sm:space-y-14">
@@ -78,10 +88,15 @@ export default function ResultsStep() {
       <PaymentPrograms estimate={estimate} leaseFits={leaseFits} />
 
       <div className="text-center">
-        <h3 className="text-2xl font-bold text-gray-900">Get your exact price</h3>
-        {!data.leadSaved && <p className="mt-2 text-gray-700">We couldn&apos;t save your details just now, so please call us.</p>}
-        <a href={`tel:${BRAND.phone}`} className="btn-primary mt-4 !inline-flex px-10 py-4 text-lg">
-          Call {BRAND.phone}
+        {!data.leadSaved && <p className="mb-4 text-gray-700">We couldn&apos;t save your details just now, so please call us.</p>}
+        <button type="button" onClick={openPriceChanges} className="btn-primary mx-auto !rounded-xl px-6 py-5 text-lg !font-bold sm:px-10 sm:text-xl">
+          See what could change the price
+          <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2.5" className="h-6 w-6 shrink-0">
+            <path d="M5 12h14M12 5l7 7-7 7" />
+          </svg>
+        </button>
+        <a href={`tel:${BRAND.phone}`} className="mt-3 inline-flex min-h-[44px] items-center text-gray-600 hover:text-gray-900">
+          or call {BRAND.phone}
         </a>
       </div>
 

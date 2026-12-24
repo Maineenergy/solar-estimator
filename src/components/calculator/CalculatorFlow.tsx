@@ -20,6 +20,7 @@ import NameStep from './steps/NameStep';
 import EmailStep from './steps/EmailStep';
 import PhoneStep from './steps/PhoneStep';
 import ResultsStep from './steps/ResultsStep';
+import PriceChanges from './PriceChanges';
 
 /**
  * Steps that show a full-screen hero / satellite background.
@@ -58,6 +59,7 @@ export default function CalculatorFlow() {
       case 'email':         return <EmailStep />;
       case 'phone':         return <PhoneStep />;
       case 'results':       return <ResultsStep />;
+      case 'price-changes': return <PriceChanges />;
       default:              return <LandingStep />;
     }
   };
@@ -92,7 +94,7 @@ export default function CalculatorFlow() {
   // ── Standard calculator card ───────────────────────────────────────────────
   return (
     <div className="min-h-screen bg-gray-100 flex items-start justify-center pt-20 pb-8 px-4">
-      <div className={`calculator-card w-full ${step === 'results' ? 'max-w-5xl' : 'max-w-lg'}`}>
+      <div className={`calculator-card w-full ${step === 'results' || step === 'price-changes' ? 'max-w-5xl' : 'max-w-lg'}`}>
         {renderStep()}
       </div>
     </div>

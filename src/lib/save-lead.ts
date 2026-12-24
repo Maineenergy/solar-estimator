@@ -1,0 +1,49 @@
+import type { CalculatorData } from '@/types/calculator';
+import { getAdClick } from './ad-click';
+import type { Roof } from './estimate';
+import { LEAD_STEPS, LeadEvent, LeadStep, stepNumber } from './lead-steps';
+import { trackConversion, trackStep } from './track';
+
+export interface SaveResult {
+  /** True when GoHighLevel took it, or when this is a test build with nowhere to send it */
+  ok: boolean;
+  roof: Roof | null;
+}
+
+/** The furthest of the step they were at and the one that just happened */
+export const furthest = (before: LeadStep | '', event: LeadEvent): LeadStep =>
+  LEAD_STEPS[Math.max(stepNumber(before), stepNumber(event), 1) - 1];
+
+/**
+ * Saves everything known so far. Each save stands on its own, so one that fails doesn't lose the lead.
+ * `retry` tries once more after a moment. Leave it off when the visitor is waiting for the answer.
+ */
+export async function saveLead(
+  event: LeadEvent, data: CalculatorData, extra: Record<string, unknown> = {}, retry = false
+): Promise<SaveResult> {
+  trackStep(event);
+  const body = JSON.stringify({
+    ...getAdClick(), ...data, ...extra, step: event, furthestStep: furthest(data.furthestStep, event),
+  });
+
+  const send = async (): Promise<SaveResult & { saved?: boolean; tryAgain: boolean }> => {
+    try {
+      // keepalive lets the save finish even if they close the page
+      const response = await fetch('/api/lead', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body, keepalive: true,
+      });
+      const answer = await response.json().catch(() => ({}));
+      return { ok: response.ok, saved: answer.saved, roof: answer.roof ?? null, tryAgain: response.status >= 500 };
+    } catch {
+      return { ok: false, roof: null, tryAgain: true };
+    }
+  };
+
+  let result = await send();
+  if (retry && result.tryAgain) {
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+    result = await send();
+  }
+  if (result.ok && result.saved) trackConversion(event, data.leadId);
+  return { ok: result.ok, roof: result.roof };
+}

@@ -3,8 +3,8 @@
 import { useState } from 'react';
 import { useCalculator } from '@/context/CalculatorContext';
 import { CONSENT_TEXT } from '@/lib/calculator-config';
-import { getAdClick } from '@/lib/ad-click';
-import type { Roof } from '@/lib/estimate';
+import { furthest, saveLead } from '@/lib/save-lead';
+import HiddenField from '../HiddenField';
 import ProgressBar from '../ProgressBar';
 import StepNav from '../StepNav';
 
@@ -20,7 +20,6 @@ export default function PhoneStep() {
   const { data, updateData, setStep } = useCalculator();
   const [error, setError] = useState<string>('');
   const [loading, setLoading] = useState(false);
-  const [website, setWebsite] = useState('');
 
   const handleSubmit = async () => {
     if (loading) return;
@@ -31,21 +30,9 @@ export default function PhoneStep() {
     setError('');
     setLoading(true);
 
-    let leadSaved = false;
-    let roof: Roof | null = null;
-    try {
-      const response = await fetch('/api/lead', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...getAdClick(), ...data, website }),
-      });
-      leadSaved = response.ok;
-      roof = (await response.json()).roof ?? null;
-    } catch {
-      // The results page tells the visitor to call when the lead didn't go through.
-    }
-
-    updateData({ leadSaved, roof });
+    const consentAt = data.textConsent ? new Date().toISOString() : '';
+    const { ok, roof } = await saveLead('phone_given', data, { consentAt });
+    updateData({ leadSaved: ok, roof, consentAt, furthestStep: furthest(data.furthestStep, 'phone_given') });
     setLoading(false);
     setStep('results');
   };
@@ -77,17 +64,7 @@ export default function PhoneStep() {
         {error && <p className="text-red-500 text-xs mt-1">{error}</p>}
       </div>
 
-      {/* Hidden from people. Bots fill it in, and the server then ignores the form. */}
-      <input
-        type="text"
-        name="website"
-        value={website}
-        onChange={(e) => setWebsite(e.target.value)}
-        tabIndex={-1}
-        autoComplete="off"
-        aria-hidden="true"
-        className="hidden"
-      />
+      <HiddenField />
 
       <label className="flex items-start gap-3 mt-4 cursor-pointer">
         <input

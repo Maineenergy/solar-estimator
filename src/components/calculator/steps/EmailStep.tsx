@@ -2,7 +2,9 @@
 
 import { useState } from 'react';
 import { useCalculator } from '@/context/CalculatorContext';
+import { furthest, saveLead } from '@/lib/save-lead';
 import ProgressBar from '../ProgressBar';
+import HiddenField from '../HiddenField';
 import StepNav from '../StepNav';
 
 export default function EmailStep() {
@@ -24,7 +26,11 @@ export default function EmailStep() {
   };
 
   const handleNext = () => {
-    if (validate()) setStep('phone');
+    if (!validate()) return;
+    // Saved now, so someone who stops at the phone number isn't lost
+    void saveLead('email_given', data, {}, true);
+    updateData({ furthestStep: furthest(data.furthestStep, 'email_given') });
+    setStep('phone');
   };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
@@ -54,7 +60,14 @@ export default function EmailStep() {
         {error && <p className="text-red-500 text-xs mt-1">{error}</p>}
       </div>
 
+      <HiddenField />
+
       <StepNav showBack={false} onNext={handleNext} />
+
+      <p className="mt-4 text-xs leading-relaxed text-gray-500">
+        We save your estimate from here. See our{' '}
+        <a href="/privacy" target="_blank" className="underline">Privacy Policy</a>.
+      </p>
     </div>
   );
 }
