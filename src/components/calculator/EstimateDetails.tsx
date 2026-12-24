@@ -40,9 +40,10 @@ interface Props {
 /** Every assumption and condition on the results page, closed until someone taps it */
 export default function EstimateDetails({ estimate, leaseFits, roof, notes }: Props) {
   const { utilityLabel: utility, connectionFee, longRun, longRunLowGrowth, coverage } = estimate;
-  const { onLease, billNow, powerLeft, match, zeroAfter } = programFacts(estimate, leaseFits);
+  const { onLease, billNow, powerLeft, match, zeroAfter, saved } = programFacts(estimate, leaseFits);
   const upFront = leaseFits ? estimate.lease : estimate.cash;
   const sunny = leaseFits ? estimate.sunnyLease : estimate.sunnyCash;
+  const lowGrowthSaved = longRunLowGrowth.utilityPower - longRunLowGrowth.powerStillBought - upFront.price;
   const fee = formatCurrency(connectionFee);
   const percent = Math.round(Math.abs(roof?.comparedToAverage ?? 0) * 100);
 
@@ -102,6 +103,21 @@ export default function EstimateDetails({ estimate, leaseFits, roof, notes }: Pr
               Solar repairs aren&apos;t included.
             </p>
           </Topic>
+
+          {saved.upFront !== null && (
+            <Topic title="Estimated savings">
+              <p>
+                We took the {LONG_RUN_YEARS}-year cost of {utility} power and subtracted everything you&apos;d pay for solar
+                {SHOW_LOANS && ', loan interest included,'} and the {formatCurrency(longRun.powerStillBought)} of power you&apos;d
+                still buy. The connection fee and SRECs aren&apos;t counted.
+              </p>
+              {lowGrowthSaved > 0 && (
+                <p>
+                  If rates rise {LOW_RATE_GROWTH * 100}% a year instead, paying up front would save about {formatCurrency(lowGrowthSaved)}.
+                </p>
+              )}
+            </Topic>
+          )}
 
           {SHOW_LOANS && (
             <Topic title="Loans">

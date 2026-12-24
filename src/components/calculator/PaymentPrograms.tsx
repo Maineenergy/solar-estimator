@@ -1,6 +1,6 @@
 import { ReactNode } from 'react';
-import { formatCurrency, MaineEstimate, RATE_GROWTH, savingsInYear } from '@/lib/estimate';
-import { LOANS, monthlyPayment, programFacts, SHOW_LOANS } from '@/lib/offers';
+import { formatCurrency, LONG_RUN_YEARS, MaineEstimate, RATE_GROWTH, savingsInYear } from '@/lib/estimate';
+import { LOANS, programFacts, SHOW_LOANS } from '@/lib/offers';
 import { DetailsStar } from './EstimateDetails';
 
 const YEARS = 25;
@@ -75,6 +75,8 @@ interface Program {
   payment: number;
   /** The payoff, in the green box */
   result: { label: string; value: ReactNode };
+  /** Saved over LONG_RUN_YEARS, or null when there's nothing to save */
+  saved: number | null;
   highlight?: boolean;
   chart: Pick<ChartProps, 'payments' | 'paidOffYear' | 'onePayment' | 'label'>;
 }
@@ -85,7 +87,7 @@ const toHalf = (years: number) => `${Math.round(years * 2) / 2}`;
 export default function PaymentPrograms({ estimate, leaseFits }: { estimate: MaineEstimate; leaseFits: boolean }) {
   const { utilityLabel: utility, connectionFee: fee, powerCharge, coverage } = estimate;
   const upFront = leaseFits ? estimate.lease : estimate.cash;
-  const { loanPrice, coversAll, powerNow, powerLeft, billNow, match, zeroAfter } = programFacts(estimate, leaseFits);
+  const { coversAll, powerNow, powerLeft, billNow, match, zeroAfter, saved, ...facts } = programFacts(estimate, leaseFits);
 
   // Monthly amounts by year
   const years = Array.from({ length: YEARS }, (_, year) => year);
@@ -99,6 +101,7 @@ export default function PaymentPrograms({ estimate, leaseFits }: { estimate: Mai
       payToday: upFront.price,
       payment: 0,
       result: { label: 'Pays for itself in about', value: `${upFront.paybackYears} years` },
+      saved: saved.upFront,
       chart: {
         payments: years.map(() => 0),
         onePayment: true,
@@ -120,6 +123,7 @@ export default function PaymentPrograms({ estimate, leaseFits }: { estimate: Mai
         label: `After about ${toHalf(match.years)} years`,
         value: zeroAfter ? <>$0 a month<DetailsStar /></> : `${formatCurrency(fee + powerLeft)} a month`,
       },
+      saved: saved.match,
       highlight: true,
       chart: {
         payments: years.map((year) => matchPayment * (1 + RATE_GROWTH) ** year * Math.min(1, Math.max(0, match.years - year))),
@@ -131,7 +135,7 @@ export default function PaymentPrograms({ estimate, leaseFits }: { estimate: Mai
 
   // Bill swap: a fixed loan payment
   if (SHOW_LOANS) {
-    const swapPayment = Math.round(monthlyPayment(loanPrice, LOANS.swapAprPercent, LOANS.swapYears));
+    const swapPayment = Math.round(facts.swapPayment);
     const lowerNow = swapPayment + powerLeft + fee < billNow;
     programs.push({
       name: 'Bill swap',
@@ -139,6 +143,7 @@ export default function PaymentPrograms({ estimate, leaseFits }: { estimate: Mai
       payToday: 0,
       payment: swapPayment,
       result: { label: 'Paid off in', value: `${LOANS.swapYears} years` },
+      saved: saved.swap,
       chart: {
         payments: years.map((year) => (year < LOANS.swapYears ? swapPayment : 0)),
         paidOffYear: LOANS.swapYears,
@@ -193,6 +198,12 @@ export default function PaymentPrograms({ estimate, leaseFits }: { estimate: Mai
             </div>
             <div className="mt-auto">
               <ProgramChart charges={charges} savings={savings} {...program.chart} label={`${program.chart.label}, while ${climb}`} />
+              {program.saved !== null && (
+                <div className="mt-5 border-t border-gray-200 pt-4 text-center">
+                  <p className="text-sm text-gray-600">Estimated savings over {LONG_RUN_YEARS} years</p>
+                  <p className="text-4xl font-extrabold text-green-600 md:text-3xl lg:text-4xl">{formatCurrency(program.saved)}</p>
+                </div>
+              )}
             </div>
           </div>
         ))}

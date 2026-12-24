@@ -1,4 +1,4 @@
-import { MaineEstimate, RATE_GROWTH } from './estimate';
+import { MaineEstimate, RATE_GROWTH, toHundred } from './estimate';
 
 /** Terms for bill match and bill swap, the two $0 today options on the results page. */
 export const LOANS = {
@@ -58,7 +58,7 @@ export function billMatch(
 
 /** The numbers behind the payment cards, shared with the "How we got these numbers" section */
 export function programFacts(estimate: MaineEstimate, leaseFits: boolean) {
-  const { powerCharge, connectionFee: fee, coverage, yearlyProduction } = estimate;
+  const { powerCharge, connectionFee: fee, coverage, yearlyProduction, longRun } = estimate;
   const onLease = leaseFits && LOANS.price === 'lease';
   const loanPrice = onLease ? estimate.lease.price : estimate.cash.price;
 
@@ -74,7 +74,24 @@ export function programFacts(estimate: MaineEstimate, leaseFits: boolean) {
       ? billMatch(loanPrice, powerCharge * coverage, RATE_GROWTH, LOANS.matchAprPercent, LOANS.matchYears)
       : null;
 
+  const swapPayment = monthlyPayment(loanPrice, LOANS.swapAprPercent, LOANS.swapYears);
+
+  /**
+   * Saved over LONG_RUN_YEARS: the utility's power cost, less everything paid for solar and the power still bought.
+   * The connection fee is the same either way, so it's left out. Null when there's nothing to save.
+   */
+  const savedAfterPaying = (paidForSolar: number) => {
+    const saved = toHundred(longRun.utilityPower - longRun.powerStillBought - paidForSolar);
+    return saved > 0 ? saved : null;
+  };
+
   return {
+    swapPayment,
+    saved: {
+      upFront: savedAfterPaying(leaseFits ? estimate.lease.price : estimate.cash.price),
+      match: match && savedAfterPaying(match.totalPaid),
+      swap: savedAfterPaying(swapPayment * 12 * LOANS.swapYears),
+    },
     onLease,
     loanPrice,
     coversAll,
