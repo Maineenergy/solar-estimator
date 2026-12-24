@@ -1,10 +1,11 @@
 /**
- * Ad tracking for solarinmaine.org. Suggested file for src/lib/track.ts.
- * Only a step name ever leaves the browser. Never pass a name, email, phone, address, zip, bill, price or answer in here.
+ * Ad tracking for solarinmaine.org. Goes in src/lib/track.ts, together with public/ad-tag.html.
+ * Google's tag runs only inside that hidden page, because it looks for emails on any page it runs on.
+ * Only a step name ever leaves the calculator. Never pass a name, email, phone, address, zip, bill, price or answer in here.
  * Nothing loads unless this is the live site, the Google tag ID is set, and the browser isn't asking sites not to share its data.
  */
 export const STEPS = [
-  'calculator_started', 'bill_entered', 'address_confirmed', 'contact_started',
+  'site_opened', 'calculator_started', 'bill_entered', 'address_confirmed', 'contact_started',
   'email_given', 'phone_given', 'results_viewed',
   'price_changes_opened', 'materials_chosen', 'visit_requested', 'estimate_requested',
 ] as const;
@@ -19,9 +20,11 @@ const LABELS: Partial<Record<Step, string>> = {
 };
 const LIVE = process.env.SITE_ENV === 'production';
 const HOSTS = ['solarinmaine.org', 'www.solarinmaine.org'];
+const CLICK_PARAMS = ['gclid', 'gbraid', 'wbraid', 'gad_source', 'gad_campaignid'];
 
-type Win = Window & { dataLayer?: unknown[]; gtag?: (...args: unknown[]) => void };
-let started = false;
+let frame: HTMLIFrameElement | null = null;
+let ready = false;
+const waiting: object[] = [];
 const sent = new Set<string>();
 
 function allowed(): boolean {
@@ -30,37 +33,51 @@ function allowed(): boolean {
   return (navigator as Navigator & { globalPrivacyControl?: boolean }).globalPrivacyControl !== true;
 }
 
-/** Call once when the site opens, on the page the ad lands on, while the ad click is still in the address. */
-export function startTracking(): void {
-  if (started || !allowed()) return;
-  started = true;
-  const w = window as Win;
-  w.dataLayer = w.dataLayer || [];
-  // Google's tag only reads the real `arguments` object, so this can't be an arrow function or use ...args
-  w.gtag = function gtag() {
-    // eslint-disable-next-line prefer-rest-params
-    w.dataLayer!.push(arguments);
-  };
-  w.gtag('js', new Date());
-  w.gtag('config', TAG_ID, { allow_enhanced_conversions: false });
-  const script = document.createElement('script');
-  script.async = true;
-  script.src = `https://www.googletagmanager.com/gtag/js?id=${TAG_ID}`;
-  document.head.appendChild(script);
+function send(message: object): void {
+  if (ready) frame?.contentWindow?.postMessage({ sim: true, ...message }, window.location.origin);
+  else waiting.push(message);
 }
 
-/** Call when a step happens. Each step counts once per visit. */
+/** Call once when the site opens, on the page the ad lands on, while the ad click is still in the address. */
+export function startTracking(): void {
+  if (frame || !allowed()) return;
+
+  window.addEventListener('message', (event) => {
+    if (event.origin !== window.location.origin || event.source !== frame?.contentWindow) return;
+    if (event.data?.sim !== true || event.data.type !== 'ready' || ready) return;
+    ready = true;
+    waiting.splice(0).forEach(send);
+  });
+
+  // Only the ad click ids go along, never the rest of the address
+  const here = new URLSearchParams(window.location.search);
+  const click = new URLSearchParams();
+  CLICK_PARAMS.forEach((name) => {
+    const value = here.get(name);
+    if (value) click.set(name, value);
+  });
+  const query = click.toString();
+
+  frame = document.createElement('iframe');
+  frame.src = `/ad-tag.html${query ? `?${query}` : ''}`;
+  frame.setAttribute('referrerpolicy', 'no-referrer');
+  frame.title = 'Ad tag';
+  frame.tabIndex = -1;
+  frame.setAttribute('aria-hidden', 'true');
+  frame.style.display = 'none';
+
+  send({ type: 'start', tagId: TAG_ID });
+  document.body.appendChild(frame);
+  trackStep('site_opened');
+}
+
+/** Call when a step happens. Each step counts once per page load. */
 export function trackStep(step: Step): void {
   if (!STEPS.includes(step) || !allowed()) return;
   startTracking();
   if (sent.has(step)) return;
   sent.add(step);
-  // The calculator is one page, so each step reports its own made-up address. Google Ads builds audiences from these.
-  (window as Win).gtag!('event', 'page_view', {
-    send_to: TAG_ID,
-    page_location: `https://solarinmaine.org/calculator/step/${step}`,
-    page_title: step,
-  });
+  send({ type: 'step', step });
 }
 
 /** Call only after the server says the lead was saved. leadId is random, and stops the same lead counting twice. */
@@ -70,5 +87,5 @@ export function trackConversion(step: Step, leadId: string): void {
   startTracking();
   if (sent.has(`c:${step}`)) return;
   sent.add(`c:${step}`);
-  (window as Win).gtag!('event', 'conversion', { send_to: `${TAG_ID}/${label}`, transaction_id: `${leadId}:${step}` });
+  send({ type: 'conversion', step, label, leadId });
 }

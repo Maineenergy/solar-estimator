@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex,nofollow">
+<title>Ad tag</title>
+</head>
+<body>
+<script>
+/*
+ * Goes in public/ad-tag.html. Google's ad tag runs in here, never on the calculator page.
+ * Why: the company's Google tag looks for emails on whatever page it runs on. This page has none and gets none.
+ * src/lib/track.ts opens it hidden and sends it a step name. Anything that isn't a known step is ignored.
+ */
+(function () {
+  if (window.parent === window) return; // opened directly: do nothing
+  var STEPS = ['site_opened', 'calculator_started', 'bill_entered', 'address_confirmed', 'contact_started',
+    'email_given', 'phone_given', 'results_viewed',
+    'price_changes_opened', 'materials_chosen', 'visit_requested', 'estimate_requested'];
+  var tagId = '';
+  window.dataLayer = window.dataLayer || [];
+  function gtag() { window.dataLayer.push(arguments); }
+
+  // A made-up address per step. Google Ads builds the audiences from it. The ad click id stays on it so Google can match the click.
+  function address(step) { return 'https://solarinmaine.org/calculator/step/' + step + window.location.search; }
+
+  window.addEventListener('message', function (event) {
+    if (event.origin !== window.location.origin || event.source !== window.parent) return;
+    var m = event.data;
+    if (!m || m.sim !== true) return;
+
+    if (m.type === 'start' && !tagId && /^AW-\d+$/.test(m.tagId)) {
+      tagId = m.tagId;
+      gtag('js', new Date());
+      gtag('config', tagId, { send_page_view: false, allow_enhanced_conversions: false });
+      var script = document.createElement('script');
+      script.async = true;
+      script.src = 'https://www.googletagmanager.com/gtag/js?id=' + tagId;
+      document.head.appendChild(script);
+      return;
+    }
+    if (!tagId || STEPS.indexOf(m.step) === -1) return;
+
+    if (m.type === 'step') {
+      gtag('event', 'page_view', { send_to: tagId, page_location: address(m.step), page_title: m.step });
+    }
+    if (m.type === 'conversion' && /^[\w-]+$/.test(m.label) && /^[\w-]{8,64}$/.test(m.leadId)) {
+      gtag('event', 'conversion', {
+        send_to: tagId + '/' + m.label, transaction_id: m.leadId + ':' + m.step, page_location: address(m.step)
+      });
+    }
+  });
+  window.parent.postMessage({ sim: true, type: 'ready' }, window.location.origin);
+})();
+</script>
+</body>
+</html>
