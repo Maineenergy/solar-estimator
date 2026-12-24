@@ -50,7 +50,10 @@ export interface CalculatorData {
   furthestStep: LeadStep | '';
   /** Hidden field that people never see. Bots fill it in, and the server then ignores the form. */
   website: string;
-  materialsChoice: '' | 'US-made' | 'Standard' | 'Not sure';
+  materialsChoice: '' | 'US-made' | 'Imported' | 'Not sure';
+  /** The drone visit they asked for, once it's saved. Day as YYYY-MM-DD. */
+  visitDay: string;
+  visitTime: '' | 'Morning' | 'Afternoon';
   leadSaved: boolean;
   roof: Roof | null;
 }

@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { CONSENT_TEXT } from '@/lib/calculator-config';
 import { estimateMaineSolar, isMaineZip, Roof, yearlyUse } from '@/lib/estimate';
-import { LEAD_STEPS, stepNumber } from '@/lib/lead-steps';
+import { isUsPhone, LEAD_STEPS, stepNumber } from '@/lib/lead-steps';
 import { lookUpRoof } from '@/lib/roof';
 
 /**
@@ -21,11 +21,11 @@ const EVENTS = ['email_given', 'phone_given', 'price_changes_opened', 'materials
 
 const oneOf = (value: unknown, allowed: string[]) => (allowed.includes(String(value)) ? String(value) : '');
 
-/** A date in the next 60 days, or blank */
+/** A coming day we visit, up to 60 days out, or blank */
 function visitDate(value: unknown): string {
   const day = /^\d{4}-\d{2}-\d{2}$/.test(String(value)) ? String(value) : '';
   const daysAway = (Date.parse(`${day}T12:00:00Z`) - Date.now()) / 86400000;
-  return daysAway > -1 && daysAway < 60 ? day : '';
+  return daysAway > 0 && daysAway < 60 && new Date(`${day}T12:00:00Z`).getUTCDay() !== 0 ? day : '';
 }
 
 /** The roof we found at the phone step, sent back by the browser on later steps so Google isn't asked twice */
@@ -53,16 +53,16 @@ export async function POST(request: Request) {
   const lead: Record<string, string> = {};
   for (const field of TEXT_FIELDS) {
     const value = body[field];
-    lead[field] = typeof value === 'string' ? value.trim().slice(0, 300) : '';
+    lead[field] = typeof value === 'string' ? value.replace(/[<>]/g, '').trim().slice(0, 300) : '';
   }
 
   const step = oneOf(body.step, EVENTS);
   const digits = (typeof body.phone === 'string' ? body.phone : '').replace(/\D/g, '').replace(/^1(?=\d{10}$)/, '');
-  const hasPhone = digits.length === 10;
+  const hasPhone = isUsPhone(digits);
   const monthlyBill = Number(body.monthlyBill);
   const visitDay = visitDate(body.visitDay);
   const visitTime = oneOf(body.visitTime, ['Morning', 'Afternoon']);
-  const materialsChoice = oneOf(body.materialsChoice, ['US-made', 'Standard', 'Not sure']);
+  const materialsChoice = oneOf(body.materialsChoice, ['US-made', 'Imported', 'Not sure']);
   const valid =
     step && lead.firstName && lead.lastName &&
     /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(lead.email) &&
@@ -74,6 +74,7 @@ export async function POST(request: Request) {
     Number.isFinite(monthlyBill) && monthlyBill > 0 && monthlyBill <= 10000;
   if (!valid) return NextResponse.json({ ok: false }, { status: 400 });
 
+  if (lead.utility === 'OTHER') lead.utility = 'Other';
   const { utility, zip } = lead;
   const lat = Number(body.lat) || null;
   const lng = Number(body.lng) || null;
@@ -81,7 +82,7 @@ export async function POST(request: Request) {
   if (step === 'phone_given') {
     // New homes may not be in Google's pictures yet, and condos share a roof
     const ownRoof = lead.roofType !== 'Ground mount' && lead.homeType !== 'New Build' && lead.homeType !== 'Condo';
-    roof = ownRoof && lat && lng ? await lookUpRoof(lat, lng, zip, yearlyUse(monthlyBill, utility, zip)) : null;
+    roof ??= ownRoof && lat && lng ? await lookUpRoof(lat, lng, zip, yearlyUse(monthlyBill, utility, zip)) : null;
   }
 
   const live = process.env.SITE_ENV === 'production';
@@ -97,6 +98,7 @@ export async function POST(request: Request) {
   const pastPhone = step !== 'email_given';
   const textConsent = pastPhone && body.textConsent === true;
   const consentTime = Date.parse(String(body.consentAt));
+  const consentIsRecent = consentTime <= Date.now() + 60000 && consentTime > Date.now() - 86400000;
   const furthestStepNumber = Math.max(stepNumber(step), Math.min(stepNumber(String(body.furthestStep)), 5), 1);
   const estimate = pastPhone ? estimateMaineSolar(monthlyBill, utility, zip, roof) : null;
   const payload = {
@@ -123,7 +125,7 @@ export async function POST(request: Request) {
     leasePaybackYears: estimate?.lease.paybackYears ?? '',
     textConsent,
     consentText: textConsent ? CONSENT_TEXT : '',
-    consentAt: textConsent ? new Date(consentTime || Date.now()).toISOString() : '',
+    consentAt: textConsent ? new Date(consentIsRecent ? consentTime : Date.now()).toISOString() : '',
     materialsChoice,
     visitDay,
     visitTime,
@@ -137,7 +139,7 @@ export async function POST(request: Request) {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
       cache: 'no-store',
-      signal: AbortSignal.timeout(8000),
+      signal: AbortSignal.timeout(4000),
     });
     if (!response.ok) throw new Error(`GoHighLevel answered ${response.status}`);
   } catch (error) {

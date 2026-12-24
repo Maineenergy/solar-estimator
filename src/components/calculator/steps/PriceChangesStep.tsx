@@ -13,14 +13,14 @@ import {
 /** Every claim on the page about what moves the price. `{utility}` becomes CMP, Versant or "your utility". */
 const FACTORS = [
   { Picture: SatellitePicture, title: 'Satellite photos miss things', line: 'Photos can be old. Trees grow and roofs change.' },
-  { Picture: PanelsPicture, title: 'The panels you pick', line: 'US-made panels usually cost more.' },
+  { Picture: PanelsPicture, title: 'The panels you pick', line: 'US-made or imported changes the price.' },
   { Picture: CreditPicture, title: 'Your credit score', line: 'If you finance, it can change your rate.' },
   { Picture: UtilityPicture, title: '{utility} has to approve it', line: 'If the grid on your street is full, they can say no.' },
 ];
 
 const DRONE_ANSWERS = ['Your real roof and shade', 'If {utility} has room in your area', 'If your town would accept it'];
 
-const MATERIALS = ['US-made', 'Standard', 'Not sure'] as const;
+const MATERIALS = ['US-made', 'Imported', 'Not sure'] as const;
 const TIMES = ['Morning', 'Afternoon'] as const;
 
 type Material = (typeof MATERIALS)[number];
@@ -30,6 +30,10 @@ interface PriceChangesProps {
   /** 'CMP', 'Versant' or 'your utility' */
   utility: string;
   firstName: string;
+  /** True when Google had this roof, false when we used a typical one */
+  usedOwnRoof: boolean;
+  /** A visit already asked for, so coming back doesn't show an empty form */
+  requested: { day: string; time: Time } | null;
   /** Company phone to call */
   phone: string;
   materials: '' | Material;
@@ -83,6 +87,8 @@ function Check({ className }: { className: string }) {
 export default function PriceChangesStep({
   utility,
   firstName,
+  usedOwnRoof,
+  requested,
   phone,
   materials,
   canText,
@@ -94,19 +100,24 @@ export default function PriceChangesStep({
   onSendEstimate,
 }: PriceChangesProps) {
   const [days, setDays] = useState<string[]>([]);
-  const [day, setDay] = useState('');
-  const [time, setTime] = useState<Time | ''>('');
-  const [visit, setVisit] = useState<'idle' | 'missing' | 'sending' | 'done' | 'failed'>('idle');
+  const [day, setDay] = useState(requested?.day ?? '');
+  const [time, setTime] = useState<Time | ''>(requested?.time ?? '');
+  const [visit, setVisit] = useState<'idle' | 'missing' | 'sending' | 'done' | 'failed'>(requested ? 'done' : 'idle');
   const [send, setSend] = useState<'idle' | 'sending' | 'done' | 'failed'>('idle');
   const droneRef = useRef<HTMLElement>(null);
   const doneRef = useRef<HTMLDivElement>(null);
+  const titleRef = useRef<HTMLHeadingElement>(null);
+  const requestedNow = useRef(false);
 
   // Worked out in the browser so a page built earlier can't show old dates
-  useEffect(() => setDays(visitDays()), []);
+  useEffect(() => {
+    setDays(visitDays());
+    titleRef.current?.focus({ preventScroll: true });
+  }, []);
 
   // The form is gone after a request, so take people to the confirmation
   useEffect(() => {
-    if (visit === 'done') doneRef.current?.focus();
+    if (visit === 'done' && requestedNow.current) doneRef.current?.focus();
   }, [visit]);
 
   const withUtility = (text: string) => {
@@ -130,6 +141,7 @@ export default function PriceChangesStep({
       return;
     }
     setVisit('sending');
+    requestedNow.current = true;
     setVisit((await succeeded(() => onRequestVisit(day, time))) ? 'done' : 'failed');
   };
 
@@ -142,7 +154,7 @@ export default function PriceChangesStep({
   const callLink = <a href={call} className={`whitespace-nowrap font-bold underline underline-offset-4 ${FOCUS}`}>{phone}</a>;
   const standInTag = bookingIsStandIn && showStandInNote && (
     <p className="mx-auto w-fit rounded-lg bg-yellow-300 px-3 py-2 text-center text-sm font-bold text-gray-900">
-      Test version: no calendar yet, nothing gets sent
+      Test version: no calendar yet
     </p>
   );
 
@@ -156,8 +168,8 @@ export default function PriceChangesStep({
       </button>
 
       <div className="mt-4 text-center sm:mt-2">
-        <h2 className="mx-auto max-w-2xl text-balance text-[1.7rem] font-black leading-tight text-gray-900 min-[360px]:text-3xl sm:text-4xl">What could change your price</h2>
-        <p className="mx-auto mt-3 max-w-md text-balance text-lg text-gray-600 sm:max-w-none">This is a satellite estimate. Not every home qualifies.</p>
+        <h2 ref={titleRef} tabIndex={-1} className="mx-auto max-w-2xl outline-none text-balance text-[1.7rem] font-black leading-tight text-gray-900 min-[360px]:text-3xl sm:text-4xl">What could change your price</h2>
+        <p className="mx-auto mt-3 max-w-md text-balance text-lg text-gray-600 sm:max-w-none">This is {usedOwnRoof ? 'a satellite' : 'an early'} estimate. Not every home qualifies.</p>
       </div>
 
       <ul className="mt-8 grid grid-cols-1 gap-x-4 gap-y-8 min-[360px]:grid-cols-2 sm:mt-10 sm:gap-x-6 sm:gap-y-10">
@@ -223,7 +235,7 @@ export default function PriceChangesStep({
           <div className="mt-10">
             <div ref={doneRef} tabIndex={-1} role="status" className="mx-auto max-w-2xl scroll-mt-24 rounded-2xl bg-green-50 px-5 py-9 text-center outline-none">
               <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-green-600 text-white"><Check className="h-8 w-8" /></span>
-              <p className="mt-4 text-balance text-3xl font-black text-gray-900">{firstName ? `Got it, ${firstName}.` : 'Got it.'}</p>
+              <p className="mt-4 break-words text-balance text-3xl font-black text-gray-900">{firstName ? `Got it, ${firstName}.` : 'Got it.'}</p>
               <p className="mt-2 text-balance text-xl font-bold text-green-800">
                 {formatDay(day, { weekday: 'long', month: 'long', day: 'numeric' }).replace(/ (\d+)$/, '\u00a0$1')} in the {time.toLowerCase()}
               </p>
@@ -233,7 +245,7 @@ export default function PriceChangesStep({
           </div>
         ) : (
           <form onSubmit={requestVisit} className="mx-auto mt-10 max-w-2xl" noValidate>
-            <fieldset>
+            <fieldset disabled={visit === 'sending'}>
               <legend className="w-full text-center text-2xl font-bold text-gray-900">Pick a day</legend>
               <div className="mt-4 grid min-h-[9.5rem] grid-cols-3 gap-2 sm:min-h-[4.75rem] sm:grid-cols-6">
                 {days.map((option) => (
@@ -251,7 +263,7 @@ export default function PriceChangesStep({
                 ))}
               </div>
             </fieldset>
-            <fieldset className="mt-3">
+            <fieldset disabled={visit === 'sending'} className="mt-3">
               <legend className="sr-only">Morning or afternoon</legend>
               <div className="grid grid-cols-2 gap-2">
                 {TIMES.map((option) => (
@@ -283,7 +295,7 @@ export default function PriceChangesStep({
           {send === 'done' && <p className="flex min-h-[44px] items-center gap-2 font-semibold text-green-700"><Check className="h-5 w-5" />Got it. We&apos;ll {canText ? 'text' : 'email'} it to you.</p>}
           {send === 'failed' && <p className="text-balance font-semibold text-red-700">That didn&apos;t go through. Call us and we&apos;ll help.</p>}
         </div>
-        {(send === 'idle' || send === 'sending') && (
+        {send !== 'done' && (
           <button type="button" onClick={sendEstimate} aria-disabled={send === 'sending'} className={`min-h-[44px] rounded-lg px-3 text-lg font-semibold text-[#1E3A5F] underline underline-offset-4 hover:text-blue-700 ${FOCUS}`}>
             {send === 'sending' ? 'Sending' : `${canText ? 'Text' : 'Email'} me my estimate`}
           </button>

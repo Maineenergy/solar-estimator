@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { useCalculator } from '@/context/CalculatorContext';
 import { CONSENT_TEXT } from '@/lib/calculator-config';
+import { isUsPhone } from '@/lib/lead-steps';
 import { furthest, saveLead } from '@/lib/save-lead';
 import HiddenField from '../HiddenField';
 import ProgressBar from '../ProgressBar';
@@ -23,7 +24,7 @@ export default function PhoneStep() {
 
   const handleSubmit = async () => {
     if (loading) return;
-    if (data.phone.replace(/\D/g, '').length !== 10) {
+    if (!isUsPhone(data.phone.replace(/\D/g, ''))) {
       setError('Please enter a valid 10-digit phone number');
       return;
     }
@@ -31,8 +32,15 @@ export default function PhoneStep() {
     setLoading(true);
 
     const consentAt = data.textConsent ? new Date().toISOString() : '';
-    const { ok, roof } = await saveLead('phone_given', data, { consentAt });
-    updateData({ leadSaved: ok, roof, consentAt, furthestStep: furthest(data.furthestStep, 'phone_given') });
+    const { ok, roof } = await saveLead('phone_given', { ...data, consentAt });
+    const news = { roof, consentAt, furthestStep: furthest(data.furthestStep, 'phone_given') };
+    updateData({ ...news, leadSaved: ok });
+    // Don't keep them waiting. Try again behind the results page.
+    if (!ok) {
+      void saveLead('phone_given', { ...data, ...news }, true).then((again) => {
+        if (again.ok) updateData({ leadSaved: true });
+      });
+    }
     setLoading(false);
     setStep('results');
   };

@@ -28,7 +28,7 @@ export default function EmailStep() {
   const handleNext = () => {
     if (!validate()) return;
     // Saved now, so someone who stops at the phone number isn't lost
-    void saveLead('email_given', data, {}, true);
+    void saveLead('email_given', data, true);
     updateData({ furthestStep: furthest(data.furthestStep, 'email_given') });
     setStep('phone');
   };

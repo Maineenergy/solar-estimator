@@ -109,7 +109,7 @@ export default function EstimateDetails({ estimate, leaseFits, roof, notes }: Pr
               <p>
                 We took the {LONG_RUN_YEARS}-year cost of {utility} power and subtracted everything you&apos;d pay for solar
                 {SHOW_LOANS && ', loan interest included,'} and the {formatCurrency(longRun.powerStillBought)} of power you&apos;d
-                still buy. The connection fee and SRECs aren&apos;t counted.
+                still buy. The connection fee {SHOW_LOANS ? 'and SRECs aren\'t' : 'isn\'t'} counted.
               </p>
               {lowGrowthSaved > 0 && (
                 <p>
@@ -148,7 +148,7 @@ export default function EstimateDetails({ estimate, leaseFits, roof, notes }: Pr
             <Topic title="Prepaid lease">
               <p>
                 The federal tax credit for homeowners has ended. A leasing company can still claim a business credit and takes about{' '}
-                {Math.round(LEASE_DISCOUNT * 100)}% off for you. The lease needs US-made equipment that costs more. Buying the system
+                {Math.round(LEASE_DISCOUNT * 100)}% off for you. Our lease price uses US-made equipment, which costs more. Buying the system
                 outright with standard equipment would be about {formatCurrency(estimate.cash.price)} and take about{' '}
                 {estimate.cash.paybackYears} years to pay back.
               </p>
@@ -160,8 +160,7 @@ export default function EstimateDetails({ estimate, leaseFits, roof, notes }: Pr
           )}
 
           <p>
-            This is an estimate, not a quote, and not legal, financial or engineering advice. Payback years don&apos;t include loan
-            interest. <a href="/accuracy" target="_blank" className="underline">More on how we work it out</a>
+            This is an estimate, not a quote, and not legal, financial or engineering advice. {SHOW_LOANS && 'Payback years don\'t include loan interest. '} <a href="/accuracy" target="_blank" className="underline">More on how we work it out</a>
           </p>
         </div>
       </details>

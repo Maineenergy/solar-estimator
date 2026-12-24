@@ -218,7 +218,7 @@ function octagon(radius: number) {
 }
 
 /** A small solar panel for the "Which panels would you want?" choices */
-export function PanelChoicePicture({ kind }: { kind: 'US-made' | 'Standard' | 'Not sure' }) {
+export function PanelChoicePicture({ kind }: { kind: 'US-made' | 'Imported' | 'Not sure' }) {
   const sure = kind !== 'Not sure';
   const dark = kind === 'US-made';
   return (

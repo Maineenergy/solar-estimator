@@ -14,16 +14,18 @@ export interface SaveResult {
 export const furthest = (before: LeadStep | '', event: LeadEvent): LeadStep =>
   LEAD_STEPS[Math.max(stepNumber(before), stepNumber(event), 1) - 1];
 
+/** Counts saves, so an old one that failed doesn't try again after a newer one has gone out */
+let latest = 0;
+
 /**
  * Saves everything known so far. Each save stands on its own, so one that fails doesn't lose the lead.
  * `retry` tries once more after a moment. Leave it off when the visitor is waiting for the answer.
  */
-export async function saveLead(
-  event: LeadEvent, data: CalculatorData, extra: Record<string, unknown> = {}, retry = false
-): Promise<SaveResult> {
+export async function saveLead(event: LeadEvent, data: CalculatorData, retry = false): Promise<SaveResult> {
+  const mine = ++latest;
   trackStep(event);
   const body = JSON.stringify({
-    ...getAdClick(), ...data, ...extra, step: event, furthestStep: furthest(data.furthestStep, event),
+    ...getAdClick(), ...data, step: event, furthestStep: furthest(data.furthestStep, event),
   });
 
   const send = async (): Promise<SaveResult & { saved?: boolean; tryAgain: boolean }> => {
@@ -42,7 +44,8 @@ export async function saveLead(
   let result = await send();
   if (retry && result.tryAgain) {
     await new Promise((resolve) => setTimeout(resolve, 1500));
-    result = await send();
+    // Every save carries everything, so a newer one already covers this
+    if (mine === latest) result = await send();
   }
   if (result.ok && result.saved) trackConversion(event, data.leadId);
   return { ok: result.ok, roof: result.roof };

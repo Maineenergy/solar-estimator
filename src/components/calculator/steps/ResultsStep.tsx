@@ -48,7 +48,9 @@ export default function ResultsStep() {
 
   const openPriceChanges = () => {
     if (stepNumber(data.furthestStep) < stepNumber('price_changes_opened')) {
-      void saveLead('price_changes_opened', data, {}, true);
+      void saveLead('price_changes_opened', data, true).then(({ ok }) => {
+        if (ok) updateData({ leadSaved: true });
+      });
       updateData({ furthestStep: furthest(data.furthestStep, 'price_changes_opened') });
     }
     setStep('price-changes');

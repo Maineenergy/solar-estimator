@@ -41,6 +41,8 @@ const defaultData: CalculatorData = {
   furthestStep: '',
   website: '',
   materialsChoice: '',
+  visitDay: '',
+  visitTime: '',
   leadSaved: false,
   roof: null,
 };
@@ -80,6 +82,20 @@ const PAGE_REACHED: Partial<Record<CalculatorStep, Step>> = {
 /** randomUUID needs https, so older or odd setups get a plain random number */
 const newId = () => window.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(16).slice(2)}`;
 
+const SAVED = 'sim-visit';
+
+/** Where they were before a refresh. A fresh visit, like a new ad click, starts over. */
+function afterRefresh(): { step: CalculatorStep; data: CalculatorData } | null {
+  try {
+    const [visit] = performance.getEntriesByType('navigation') as PerformanceNavigationTiming[];
+    if (visit?.type !== 'reload' && visit?.type !== 'back_forward') return null;
+    const saved = JSON.parse(sessionStorage.getItem(SAVED) || 'null');
+    return saved?.data?.leadId && STEP_ORDER.includes(saved.step) ? saved : null;
+  } catch {
+    return null;
+  }
+}
+
 const CalculatorContext = createContext<CalculatorContextValue | null>(null);
 
 export function CalculatorProvider({ children }: { children: React.ReactNode }) {
@@ -90,8 +106,24 @@ export function CalculatorProvider({ children }: { children: React.ReactNode }) 
   useEffect(() => {
     rememberAdClick();
     startTracking();
-    setData((prev) => ({ ...prev, leadId: newId() }));
+    const saved = afterRefresh();
+    if (saved) {
+      setData({ ...defaultData, ...saved.data });
+      setStepState(saved.step);
+    } else {
+      setData((prev) => ({ ...prev, leadId: newId() }));
+    }
   }, []);
+
+  // Kept in this tab only, so a refresh doesn't lose their answers. It's gone when the tab closes.
+  useEffect(() => {
+    if (step === 'landing' || step === 'loading') return;
+    try {
+      sessionStorage.setItem(SAVED, JSON.stringify({ step, data }));
+    } catch {
+      // Storage can be blocked. A refresh then starts over.
+    }
+  }, [step, data]);
 
   useEffect(() => {
     const reached = PAGE_REACHED[step];
@@ -115,7 +147,8 @@ export function CalculatorProvider({ children }: { children: React.ReactNode }) 
   const setStep = useCallback((newStep: CalculatorStep) => {
     if (newStep === 'price-changes') window.history.pushState({ simPage: newStep }, '');
     setStepState(newStep);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    window.scrollTo({ top: 0, behavior: calm ? 'auto' : 'smooth' });
   }, []);
 
   const updateData = useCallback((updates: Partial<CalculatorData>) => {
