@@ -4,7 +4,7 @@ import { estimateMaineSolar, isMaineZip, Roof, yearlyUse } from '@/lib/estimate'
 import { isUsPhone, LEAD_STEPS, stepNumber } from '@/lib/lead-steps';
 import { bookVisit, Booking, calendarIsSet } from '@/lib/gohighlevel';
 import { lookUpRoof } from '@/lib/roof';
-import { maineDay, maineTime } from '@/lib/visit-times';
+import { enoughNotice, maineDay, maineTime } from '@/lib/visit-times';
 
 /**
  * Sends the lead to GoHighLevel through an inbound webhook, first when the email is given and again at each later step.
@@ -16,6 +16,18 @@ import { maineDay, maineTime } from '@/lib/visit-times';
 
 /** Booking a visit takes a few calls to GoHighLevel, one after the other */
 export const maxDuration = 30;
+
+/** Visit requests allowed from one address in ten minutes. It's per server, so it slows a script down rather than stopping it. */
+const VISITS_ALLOWED = 6;
+const asked = new Map<string, number[]>();
+
+function tooMany(request: Request): boolean {
+  const from = (request.headers.get('x-forwarded-for') ?? '').split(',')[0].trim() || 'unknown';
+  const recent = (asked.get(from) ?? []).filter((at) => at > Date.now() - 600000);
+  if (asked.size > 5000) asked.clear();
+  asked.set(from, [...recent, Date.now()]);
+  return recent.length >= VISITS_ALLOWED;
+}
 
 const TEXT_FIELDS = [
   'leadId', 'firstName', 'lastName', 'email', 'zip', 'utility', 'address', 'buildingType', 'ownership',
@@ -39,6 +51,13 @@ function visitStartTime(value: unknown): string {
   const start = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/.test(String(value)) ? String(value) : '';
   const daysAway = (Date.parse(start) - Date.now()) / 86400000;
   return daysAway > 0 && daysAway < 31 ? start : '';
+}
+
+/** For whoever books a visit by hand after this */
+function visitNote(booking: Booking): string {
+  if (booking.result === 'already') return 'They already have a visit coming up, and asked for this time too.';
+  if (booking.result === 'failed' && booking.mayBeBooked) return 'GoHighLevel did not answer. Check the calendar: this visit may already be on it.';
+  return '';
 }
 
 /** The roof we found at the phone step, sent back by the browser on later steps so Google isn't asked twice */
@@ -70,6 +89,11 @@ export async function POST(request: Request) {
   }
 
   const step = oneOf(body.step, EVENTS);
+  // The page was left open and the time went by, or got too close
+  const pickedStart = Date.parse(String(body.visitStart));
+  if (step === 'visit_requested' && pickedStart && !enoughNotice(new Date(pickedStart).toISOString(), 2)) {
+    return NextResponse.json({ ok: false, visit: 'taken' }, { status: 409 });
+  }
   const digits = (typeof body.phone === 'string' ? body.phone : '').replace(/\D/g, '').replace(/^1(?=\d{10}$)/, '');
   const hasPhone = isUsPhone(digits);
   const monthlyBill = Number(body.monthlyBill);
@@ -105,14 +129,16 @@ export async function POST(request: Request) {
   const canBook = live || process.env.GHL_TEST_BOOKING === 'on';
   let booking: Booking | null = null;
   if (asksForVisit && visitStart && canBook && calendarIsSet()) {
+    if (tooMany(request)) return NextResponse.json({ ok: false }, { status: 429 });
     const visitor = { firstName: lead.firstName, lastName: lead.lastName, email: lead.email, phone: `+1${digits}`, address: lead.address };
-    booking = await bookVisit(visitStart, visitor, live);
+    booking = await bookVisit(visitStart, visitor);
     if (booking.result === 'taken') return NextResponse.json({ ok: false, visit: 'taken' }, { status: 409 });
   }
   const booked = booking?.result === 'booked';
-  const visitStatus = asksForVisit ? (booked ? 'booked' : 'requested') : oneOf(body.visitStatus, ['booked', 'requested']);
+  // Only this post says whether it's booked, because only the server knows. Later ones leave it blank.
+  const visitStatus = asksForVisit ? (booked ? 'booked' : 'requested') : '';
   // On a test build with made-up times, show the page people will see once a real calendar is there
-  const visit = asksForVisit ? (visitStart && !canBook ? 'booked' : visitStatus) : undefined;
+  const visit = asksForVisit ? (visitStart && !canBook ? 'booked' : booking?.result === 'already' ? 'already' : visitStatus) : undefined;
 
   const webhook = process.env.GHL_WEBHOOK_URL;
   if (!webhook) {
@@ -160,11 +186,10 @@ export async function POST(request: Request) {
     visitDay,
     visitTime,
     visitStart: visitStart && new Date(visitStart).toISOString(),
-    visitStatus: visitDay && visitTime ? visitStatus : '',
+    visitStatus,
     appointmentId: booking?.result === 'booked' ? booking.appointmentId : '',
     visitHostId: booking?.result === 'booked' ? booking.hostId : '',
-    // Someone should look at the calendar before booking this one by hand
-    visitNote: booking?.result === 'failed' && booking.mayBeBooked ? 'GoHighLevel did not answer. Check the calendar: this visit may already be on it.' : '',
+    visitNote: booking ? visitNote(booking) : '',
     estimateBy: step === 'estimate_requested' ? (textConsent ? 'text' : 'email') : '',
     sentAt: new Date().toISOString(),
   };

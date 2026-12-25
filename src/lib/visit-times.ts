@@ -15,7 +15,8 @@ export interface OpenTimes {
 }
 
 export type VisitTimeOfDay = 'Morning' | 'Afternoon';
-export type VisitStatus = 'booked' | 'requested';
+/** `already` when this person has a visit coming up, so a second one isn't booked */
+export type VisitStatus = 'booked' | 'requested' | 'already';
 
 /** Either one exact open time, or a day and part of the day when there's no calendar to pick from */
 export type VisitChoice = { visitStart: string } | { visitDay: string; visitTime: VisitTimeOfDay };
@@ -30,6 +31,10 @@ export const maineTime = (at: string) =>
 export const formatDay = (day: string, options: Intl.DateTimeFormatOptions) =>
   new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', ...options }).format(new Date(`${day}T12:00:00Z`));
 
+/** A moment on Maine's clock, like "2026-12-29 10:30:00", which is how GoHighLevel lists a contact's visits */
+export const maineClock = (at: Date | string) =>
+  `${maineDay(at)} ${new Date(at).toLocaleTimeString('en-GB', { timeZone: MAINE })}`;
+
 /** Sorts times into days, and drops anything that isn't a coming time */
 export function groupByDay(times: string[]): VisitDay[] {
   const days = new Map<string, string[]>();
@@ -43,6 +48,13 @@ export function groupByDay(times: string[]): VisitDay[] {
 
 /** New Year's Day, July 4 and Christmas, as MM-DD */
 const CLOSED = ['01-01', '07-04', '12-25'];
+
+/** A GoHighLevel calendar can offer times an hour from now, or on Christmas. Nobody gets a visit with less notice than this. */
+const NOTICE_HOURS = 24;
+
+/** `slack` gives someone who is already looking at a time a while to press Book */
+export const enoughNotice = (time: string, slack = 0) =>
+  Date.parse(time) - Date.now() > (NOTICE_HOURS - slack) * 3600000 && !CLOSED.includes(maineDay(time).slice(5));
 
 /** Coming days to offer when there's no calendar to ask: from 2 days out, no Sundays or CLOSED days */
 export function likelyDays(count: number): string[] {

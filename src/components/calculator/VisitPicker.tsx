@@ -8,12 +8,17 @@ import Check from './Check';
 
 const PARTS: VisitTimeOfDay[] = ['Morning', 'Afternoon'];
 const DAYS_SHOWN = 6;
+const TIMES_SHOWN = 12;
+/** Times this old are fetched again when someone comes back to the page */
+const STALE_MS = 120000;
 
 const FOCUS = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600';
 const CHOICE =
   'flex cursor-pointer select-none items-center justify-center rounded-xl border-2 border-gray-200 bg-white text-center text-gray-900 transition-colors hover:border-blue-400 ' +
   'peer-checked:border-[#1E3A5F] peer-checked:bg-[#1E3A5F] peer-checked:text-white ' +
   'peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-blue-600';
+
+const MORE = `mx-auto mt-1 flex min-h-[44px] items-center rounded-lg px-3 font-semibold text-[#1E3A5F] underline underline-offset-4 ${FOCUS}`;
 
 export interface Visit { day: string; time: string; status: VisitStatus }
 
@@ -59,6 +64,7 @@ export default function VisitPicker({ firstName, phone, visit, testNote, onChoos
   const [open, setOpen] = useState<VisitDay[] | null>(null);
   const [made, setMade] = useState(false);
   const [shown, setShown] = useState(DAYS_SHOWN);
+  const [allTimes, setAllTimes] = useState(false);
   const [day, setDay] = useState('');
   /** A full ISO time from the calendar, or Morning or Afternoon */
   const [time, setTime] = useState('');
@@ -66,14 +72,23 @@ export default function VisitPicker({ firstName, phone, visit, testNote, onChoos
   const [farAway, setFarAway] = useState(false);
   const doneRef = useRef<HTMLDivElement>(null);
   const choseNow = useRef(false);
+  const loadedAt = useRef(0);
+  const messageRef = useRef<HTMLDivElement>(null);
+  const newDayRef = useRef<HTMLDivElement>(null);
+  const firstNew = useRef('');
 
-  const load = useCallback(async () => {
-    const { source, days } = await getOpenTimes();
+  /** `gone` is a time that was just refused, in case the list hasn't caught up */
+  const load = useCallback(async (gone = '') => {
+    const { source, days: listed } = await getOpenTimes();
+    const days = listed
+      .map((option) => ({ ...option, times: option.times.filter((start) => start !== gone && Date.parse(start) > Date.now()) }))
+      .filter((option) => option.times.length > 0);
+    loadedAt.current = Date.now();
     setMade(source === 'sample');
     setOpen(days);
-    // Opens on the first day, or the same one again if it still has room
-    setDay((before) => (days.length && !days.some((option) => option.day === before) ? days[0].day : before));
-    return days;
+    // Opens on the first day, or the same one again if it still has room. With no open times, they pick a day themselves.
+    setDay((before) => (days.some((option) => option.day === before) ? before : days[0]?.day ?? ''));
+    setTime((before) => (days.some((option) => option.times.includes(before)) ? before : ''));
   }, []);
 
   useEffect(() => {
@@ -84,6 +99,27 @@ export default function VisitPicker({ firstName, phone, visit, testNote, onChoos
     // Only when the page opens: a finished visit doesn't need times
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Someone who left the page open and came back would be looking at old times
+  useEffect(() => {
+    if (visit) return undefined;
+    const comeBack = () => {
+      const busy = state === 'sending' || !open;
+      if (!document.hidden && !busy && open.length > 0 && Date.now() - loadedAt.current > STALE_MS) void load();
+    };
+    document.addEventListener('visibilitychange', comeBack);
+    return () => document.removeEventListener('visibilitychange', comeBack);
+  }, [visit, state, open, load]);
+
+  // Pressing "More days" removes the button, so go to the first day it added
+  useEffect(() => {
+    if (firstNew.current) newDayRef.current?.querySelector<HTMLInputElement>(`[value="${firstNew.current}"]`)?.focus();
+    firstNew.current = '';
+  }, [shown]);
+
+  useEffect(() => {
+    if (state === 'taken') messageRef.current?.focus();
+  }, [state]);
 
   // The form is gone once it's booked, so take people to the confirmation
   useEffect(() => {
@@ -98,14 +134,14 @@ export default function VisitPicker({ firstName, phone, visit, testNote, onChoos
   const callLink = <a href={`tel:${phone}`} className={`whitespace-nowrap font-bold underline underline-offset-4 ${FOCUS}`}>{phone}</a>;
 
   if (visit) {
-    const booked = visit.status === 'booked';
+    const heading = { booked: "You're booked", already: "You're already booked", requested: 'Got it' }[visit.status];
     return (
       <div className="mt-10">
         <div ref={doneRef} tabIndex={-1} role="status" className="mx-auto max-w-2xl scroll-mt-24 rounded-2xl bg-green-50 px-5 py-9 text-center outline-none">
           <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-green-600 text-white"><Check className="h-8 w-8" /></span>
-          <p className="mt-4 break-words text-balance text-3xl font-black text-gray-900">{booked ? "You're booked" : 'Got it'}{firstName && `, ${firstName}`}.</p>
-          <p className="mt-2 text-balance text-xl font-bold text-green-800">{withPart(visit)}</p>
-          <p className="mt-2 text-lg text-gray-700">{booked ? <>Need to change it? Call {callLink}</> : <>We&apos;ll be in touch to confirm.</>}</p>
+          <p className="mt-4 break-words text-balance text-3xl font-black text-gray-900">{heading}{firstName && `, ${firstName}`}.</p>
+          {visit.status !== 'already' && <p className="mt-2 text-balance text-xl font-bold text-green-800">{withPart(visit)}</p>}
+          <p className="mt-2 text-lg text-gray-700">{visit.status !== 'requested' ? <>Need to change it? Call {callLink}</> : <>We&apos;ll be in touch to confirm.</>}</p>
         </div>
         {note}
       </div>
@@ -129,15 +165,14 @@ export default function VisitPicker({ firstName, phone, visit, testNote, onChoos
     const choice: VisitChoice = exact ? { visitStart: time } : { visitDay: day, visitTime: time as VisitTimeOfDay };
     const result = await onChoose(choice).catch(() => 'failed' as const);
     if (result === 'taken') {
-      await load();
-      setTime('');
+      await load(time);
       setState('taken');
     } else if (result === 'failed') setState('failed');
   };
 
   if (!open) {
     return (
-      <div role="status" className="mx-auto mt-10 flex min-h-[26rem] max-w-2xl flex-col items-center gap-4 text-center text-2xl font-bold text-gray-900 sm:min-h-[22rem]">
+      <div role="status" className="mx-auto mt-10 flex min-h-[33rem] max-w-2xl flex-col items-center gap-4 text-center text-2xl font-bold text-gray-900 sm:min-h-[22rem]">
         Finding open times
         <span className="spinner !border-gray-200 !border-t-[#1E3A5F]" aria-hidden="true" />
       </div>
@@ -151,16 +186,16 @@ export default function VisitPicker({ firstName, phone, visit, testNote, onChoos
     <form onSubmit={choose} className="mx-auto mt-10 max-w-2xl" noValidate>
       <fieldset disabled={sending}>
         <legend className="w-full text-center text-2xl font-bold text-gray-900">{exact ? 'Pick a time' : 'Pick a day'}</legend>
-        <div className="mt-4 grid grid-cols-3 gap-2 sm:grid-cols-6">
+        <div ref={newDayRef} className="mt-4 grid grid-cols-3 gap-2 sm:grid-cols-6">
           {days.slice(0, shown).map((option) => (
             <DayChoice
               key={option} day={option} picked={day === option}
-              onPick={() => { setDay(option); if (exact) setTime(''); setState('idle'); }}
+              onPick={() => { setDay(option); setAllTimes(false); if (exact) setTime(''); setState('idle'); }}
             />
           ))}
         </div>
         {days.length > shown && (
-          <button type="button" onClick={() => setShown(shown + DAYS_SHOWN)} className={`mx-auto mt-1 flex min-h-[44px] items-center rounded-lg px-3 font-semibold text-[#1E3A5F] underline underline-offset-4 ${FOCUS}`}>
+          <button type="button" onClick={() => { firstNew.current = days[shown]; setShown(shown + DAYS_SHOWN); }} className={MORE}>
             More days
           </button>
         )}
@@ -169,7 +204,7 @@ export default function VisitPicker({ firstName, phone, visit, testNote, onChoos
       <fieldset disabled={sending} className={exact ? 'mt-4 border-t border-gray-200 pt-5' : 'mt-3'}>
         <legend className="sr-only">{exact ? `Times on ${longDay(day)}` : 'Morning or afternoon'}</legend>
         <div className={`grid gap-2 ${exact ? 'grid-cols-2 min-[360px]:grid-cols-3 sm:grid-cols-4' : 'grid-cols-2'}`}>
-          {(exact ? times : PARTS).map((option) => (
+          {(exact ? (allTimes ? times : times.slice(0, TIMES_SHOWN)) : PARTS).map((option) => (
             <label key={option} className="relative">
               <input
                 type="radio" name="visit-time" value={option} checked={time === option} className="peer sr-only"
@@ -179,13 +214,16 @@ export default function VisitPicker({ firstName, phone, visit, testNote, onChoos
             </label>
           ))}
         </div>
+        {exact && !allTimes && times.length > TIMES_SHOWN && (
+          <button type="button" onClick={() => setAllTimes(true)} className={MORE}>More times</button>
+        )}
         {exact && farAway && <p className="mt-3 text-center text-gray-600">Times are in Maine time.</p>}
       </fieldset>
 
       <button type="submit" aria-disabled={sending} className={`btn-primary mt-5 w-full !rounded-xl text-balance !px-3 !py-5 text-lg !font-bold sm:text-xl ${FOCUS}`}>
         {sending ? <><span className="spinner" aria-hidden="true" />{exact ? 'Booking' : 'Sending'}</> : picked || `${exact ? 'Book' : 'Request'} my free drone visit`}
       </button>
-      <div role="alert" className="text-balance text-center text-lg font-semibold">
+      <div ref={messageRef} tabIndex={-1} role="alert" className="text-balance text-center text-lg font-semibold outline-none">
         <Message show={state === 'missing'} className="text-gray-900">{missing}</Message>
         <Message show={state === 'taken'} className="text-gray-900">Someone just took that time. Pick another one.</Message>
         <Message show={state === 'failed'} className="text-red-700">That didn&apos;t go through. Call us and we&apos;ll set it up. {callLink}</Message>

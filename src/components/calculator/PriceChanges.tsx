@@ -12,10 +12,13 @@ import PriceChangesStep from './steps/PriceChangesStep';
 export default function PriceChanges() {
   const { data, updateData, setStep } = useCalculator();
   const leaving = useRef(false);
+  /** What's known now. A slow save can finish after another one has moved them further. */
+  const now = useRef(data);
+  now.current = data;
 
   const save = async (event: LeadEvent, news: Partial<CalculatorData>, retry = false) => {
-    const { ok } = await saveLead(event, { ...data, ...news }, retry);
-    if (ok) updateData({ ...news, leadSaved: true, furthestStep: furthest(data.furthestStep, event) });
+    const { ok } = await saveLead(event, { ...now.current, ...news }, retry);
+    if (ok) updateData({ ...news, leadSaved: true, furthestStep: furthest(now.current.furthestStep, event) });
     return ok;
   };
 
@@ -23,11 +26,11 @@ export default function PriceChanges() {
     const picked = 'visitStart' in choice
       ? { visitStart: choice.visitStart, visitDay: maineDay(choice.visitStart), visitTime: maineTime(choice.visitStart) }
       : { ...choice, visitStart: '' };
-    const { ok, visit } = await saveLead('visit_requested', { ...data, ...picked });
+    const { ok, visit } = await saveLead('visit_requested', { ...now.current, ...picked });
     if (visit === 'taken') return visit;
     if (!ok) return 'failed';
     const visitStatus = visit ?? 'requested';
-    updateData({ ...picked, visitStatus, leadSaved: true, furthestStep: furthest(data.furthestStep, 'visit_requested') });
+    updateData({ ...picked, visitStatus, leadSaved: true, furthestStep: furthest(now.current.furthestStep, 'visit_requested') });
     return visitStatus;
   };
 
