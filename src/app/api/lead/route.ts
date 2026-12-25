@@ -2,14 +2,20 @@ import { NextResponse } from 'next/server';
 import { CONSENT_TEXT } from '@/lib/calculator-config';
 import { estimateMaineSolar, isMaineZip, Roof, yearlyUse } from '@/lib/estimate';
 import { isUsPhone, LEAD_STEPS, stepNumber } from '@/lib/lead-steps';
+import { bookVisit, Booking, calendarIsSet } from '@/lib/gohighlevel';
 import { lookUpRoof } from '@/lib/roof';
+import { maineDay, maineTime } from '@/lib/visit-times';
 
 /**
  * Sends the lead to GoHighLevel through an inbound webhook, first when the email is given and again at each later step.
  * Every post carries everything known so far. The fields are listed in lead-fields.md, kept with the project's files.
+ * A visit at an open time is booked on the GoHighLevel calendar first, so the lead goes out saying whether that worked.
  * At the phone step it also looks up the roof, and always answers with it, so the visitor sees the right numbers even if
  * the lead didn't go through.
  */
+
+/** Booking a visit takes a few calls to GoHighLevel, one after the other */
+export const maxDuration = 30;
 
 const TEXT_FIELDS = [
   'leadId', 'firstName', 'lastName', 'email', 'zip', 'utility', 'address', 'buildingType', 'ownership',
@@ -26,6 +32,13 @@ function visitDate(value: unknown): string {
   const day = /^\d{4}-\d{2}-\d{2}$/.test(String(value)) ? String(value) : '';
   const daysAway = (Date.parse(`${day}T12:00:00Z`) - Date.now()) / 86400000;
   return daysAway > 0 && daysAway < 60 && new Date(`${day}T12:00:00Z`).getUTCDay() !== 0 ? day : '';
+}
+
+/** An exact start time in the next 31 days, as a full ISO time with its offset, or blank */
+function visitStartTime(value: unknown): string {
+  const start = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/.test(String(value)) ? String(value) : '';
+  const daysAway = (Date.parse(start) - Date.now()) / 86400000;
+  return daysAway > 0 && daysAway < 31 ? start : '';
 }
 
 /** The roof we found at the phone step, sent back by the browser on later steps so Google isn't asked twice */
@@ -60,15 +73,16 @@ export async function POST(request: Request) {
   const digits = (typeof body.phone === 'string' ? body.phone : '').replace(/\D/g, '').replace(/^1(?=\d{10}$)/, '');
   const hasPhone = isUsPhone(digits);
   const monthlyBill = Number(body.monthlyBill);
-  const visitDay = visitDate(body.visitDay);
-  const visitTime = oneOf(body.visitTime, ['Morning', 'Afternoon']);
+  const visitStart = visitStartTime(body.visitStart);
+  const visitDay = visitStart ? maineDay(visitStart) : visitDate(body.visitDay);
+  const visitTime = visitStart ? maineTime(visitStart) : oneOf(body.visitTime, ['Morning', 'Afternoon']);
   const materialsChoice = oneOf(body.materialsChoice, ['US-made', 'Imported', 'Not sure']);
   const valid =
     step && lead.firstName && lead.lastName &&
     /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(lead.email) &&
     // Everything after the email step comes after the phone step too
     (hasPhone || step === 'email_given') &&
-    (step !== 'visit_requested' || (visitDay && visitTime)) &&
+    (step !== 'visit_requested' || (visitDay && visitTime && (visitStart || !body.visitStart))) &&
     (step !== 'materials_chosen' || materialsChoice) &&
     isMaineZip(lead.zip) &&
     Number.isFinite(monthlyBill) && monthlyBill > 0 && monthlyBill <= 10000;
@@ -86,11 +100,27 @@ export async function POST(request: Request) {
   }
 
   const live = process.env.SITE_ENV === 'production';
+  const asksForVisit = step === 'visit_requested';
+  // A test build never books on the real calendar unless this is switched on for a planned test
+  const canBook = live || process.env.GHL_TEST_BOOKING === 'on';
+  let booking: Booking | null = null;
+  if (asksForVisit && visitStart && canBook && calendarIsSet()) {
+    const visitor = { firstName: lead.firstName, lastName: lead.lastName, email: lead.email, phone: `+1${digits}`, address: lead.address };
+    booking = await bookVisit(visitStart, visitor, live);
+    if (booking.result === 'taken') return NextResponse.json({ ok: false, visit: 'taken' }, { status: 409 });
+  }
+  const booked = booking?.result === 'booked';
+  const visitStatus = asksForVisit ? (booked ? 'booked' : 'requested') : oneOf(body.visitStatus, ['booked', 'requested']);
+  // On a test build with made-up times, show the page people will see once a real calendar is there
+  const visit = asksForVisit ? (visitStart && !canBook ? 'booked' : visitStatus) : undefined;
+
   const webhook = process.env.GHL_WEBHOOK_URL;
   if (!webhook) {
     // Test builds have nowhere to send leads, and answer as if it worked so every page can be tried
-    if (!live) return NextResponse.json({ ok: true, saved: false, roof });
+    if (!live) return NextResponse.json({ ok: true, saved: false, roof, visit });
     console.error('GHL_WEBHOOK_URL is not set, so this lead was not delivered.');
+    // A visit that's on the calendar is what they came for, so don't tell them it failed
+    if (booked) return NextResponse.json({ ok: true, saved: true, roof, visit });
     return NextResponse.json({ ok: false, roof }, { status: 503 });
   }
 
@@ -129,6 +159,12 @@ export async function POST(request: Request) {
     materialsChoice,
     visitDay,
     visitTime,
+    visitStart: visitStart && new Date(visitStart).toISOString(),
+    visitStatus: visitDay && visitTime ? visitStatus : '',
+    appointmentId: booking?.result === 'booked' ? booking.appointmentId : '',
+    visitHostId: booking?.result === 'booked' ? booking.hostId : '',
+    // Someone should look at the calendar before booking this one by hand
+    visitNote: booking?.result === 'failed' && booking.mayBeBooked ? 'GoHighLevel did not answer. Check the calendar: this visit may already be on it.' : '',
     estimateBy: step === 'estimate_requested' ? (textConsent ? 'text' : 'email') : '',
     sentAt: new Date().toISOString(),
   };
@@ -144,7 +180,7 @@ export async function POST(request: Request) {
     if (!response.ok) throw new Error(`GoHighLevel answered ${response.status}`);
   } catch (error) {
     console.error('Lead was not delivered:', error instanceof Error ? error.message : 'unknown error');
-    return NextResponse.json({ ok: false, roof }, { status: 502 });
+    if (!booked) return NextResponse.json({ ok: false, roof }, { status: 502 });
   }
-  return NextResponse.json({ ok: true, saved: true, roof });
+  return NextResponse.json({ ok: true, saved: true, roof, visit });
 }

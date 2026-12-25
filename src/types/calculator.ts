@@ -1,5 +1,6 @@
 import type { Roof } from '@/lib/estimate';
 import type { LeadStep } from '@/lib/lead-steps';
+import type { VisitStatus } from '@/lib/visit-times';
 
 export type CalculatorStep =
   | 'landing'
@@ -51,9 +52,13 @@ export interface CalculatorData {
   /** Hidden field that people never see. Bots fill it in, and the server then ignores the form. */
   website: string;
   materialsChoice: '' | 'US-made' | 'Imported' | 'Not sure';
-  /** The drone visit they asked for, once it's saved. Day as YYYY-MM-DD. */
+  /** The drone visit, once it's booked or asked for. Day as YYYY-MM-DD, in Maine time. */
   visitDay: string;
-  visitTime: '' | 'Morning' | 'Afternoon';
+  /** Like "10:30 AM", or "Morning" or "Afternoon" when there was no calendar to pick from */
+  visitTime: string;
+  /** The exact start as an ISO time. Blank when they only asked for a part of the day. */
+  visitStart: string;
+  visitStatus: '' | VisitStatus;
   leadSaved: boolean;
   roof: Roof | null;
 }

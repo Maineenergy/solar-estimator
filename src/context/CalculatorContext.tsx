@@ -43,6 +43,8 @@ const defaultData: CalculatorData = {
   materialsChoice: '',
   visitDay: '',
   visitTime: '',
+  visitStart: '',
+  visitStatus: '',
   leadSaved: false,
   roof: null,
 };

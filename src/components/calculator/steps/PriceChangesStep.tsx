@@ -1,6 +1,8 @@
 'use client';
 
-import { FormEvent, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import type { VisitChoice, VisitStatus } from '@/lib/visit-times';
+import Check from '../Check';
 import {
   CreditPicture,
   DronePicture,
@@ -9,6 +11,7 @@ import {
   SatellitePicture,
   UtilityPicture,
 } from '../PriceChangePictures';
+import VisitPicker, { Visit } from '../VisitPicker';
 
 /** Every claim on the page about what moves the price. `{utility}` becomes CMP, Versant or "your utility". */
 const FACTORS = [
@@ -21,10 +24,8 @@ const FACTORS = [
 const DRONE_ANSWERS = ['Your real roof and shade', 'If {utility} has room in your area', 'If your town would accept it'];
 
 const MATERIALS = ['US-made', 'Imported', 'Not sure'] as const;
-const TIMES = ['Morning', 'Afternoon'] as const;
 
 type Material = (typeof MATERIALS)[number];
-type Time = (typeof TIMES)[number];
 
 interface PriceChangesProps {
   /** 'CMP', 'Versant' or 'your utility' */
@@ -32,93 +33,40 @@ interface PriceChangesProps {
   firstName: string;
   /** True when Google had this roof, false when we used a typical one */
   usedOwnRoof: boolean;
-  /** A visit already asked for, so coming back doesn't show an empty form */
-  requested: { day: string; time: Time } | null;
+  visit: Visit | null;
   /** Company phone to call */
   phone: string;
   materials: '' | Material;
   canText: boolean;
-  /** No real calendar yet: a visit is only a request until someone confirms it */
-  bookingIsStandIn: boolean;
-  showStandInNote: boolean;
+  /** Says on test versions that nothing real gets booked */
+  testNote: boolean;
   onBack: () => void;
   onPickMaterials: (choice: Material) => void;
-  onRequestVisit: (day: string, time: Time) => Promise<boolean>;
+  onChooseVisit: (choice: VisitChoice) => Promise<VisitStatus | 'taken' | 'failed'>;
   onSendEstimate: () => Promise<boolean>;
 }
 
-/** New Year's Day, July 4 and Christmas, as MM-DD */
-const CLOSED = ['01-01', '07-04', '12-25'];
-
-/** The next 6 days we visit, as YYYY-MM-DD in Maine time: from 2 days out, no Sundays or CLOSED days */
-function visitDays() {
-  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
-  const date = new Date(`${today}T12:00:00Z`);
-  date.setUTCDate(date.getUTCDate() + 2);
-  const days: string[] = [];
-  while (days.length < 6) {
-    const day = date.toISOString().slice(0, 10);
-    if (date.getUTCDay() !== 0 && !CLOSED.includes(day.slice(5))) days.push(day);
-    date.setUTCDate(date.getUTCDate() + 1);
-  }
-  return days;
-}
-
-const formatDay = (day: string, options: Intl.DateTimeFormatOptions) =>
-  new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', ...options }).format(new Date(`${day}T12:00:00Z`));
-
-/** Treats a thrown error the same as a "no" */
-const succeeded = (work: () => Promise<boolean>) => work().catch(() => false);
-
 const FOCUS = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600';
-const CHOICE =
-  'flex cursor-pointer select-none items-center justify-center rounded-xl border-2 border-gray-200 bg-white text-center text-gray-900 transition-colors hover:border-blue-400 ' +
-  'peer-checked:border-[#1E3A5F] peer-checked:bg-[#1E3A5F] peer-checked:text-white ' +
-  'peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-blue-600';
-
-function Check({ className }: { className: string }) {
-  return (
-    <svg viewBox="0 0 24 24" aria-hidden="true" className={className} fill="none" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M5 12.5l4.5 4.5L19 7.5" />
-    </svg>
-  );
-}
 
 export default function PriceChangesStep({
   utility,
   firstName,
   usedOwnRoof,
-  requested,
+  visit,
   phone,
   materials,
   canText,
-  bookingIsStandIn,
-  showStandInNote,
+  testNote,
   onBack,
   onPickMaterials,
-  onRequestVisit,
+  onChooseVisit,
   onSendEstimate,
 }: PriceChangesProps) {
-  const [days, setDays] = useState<string[]>([]);
-  const [day, setDay] = useState(requested?.day ?? '');
-  const [time, setTime] = useState<Time | ''>(requested?.time ?? '');
-  const [visit, setVisit] = useState<'idle' | 'missing' | 'sending' | 'done' | 'failed'>(requested ? 'done' : 'idle');
   const [send, setSend] = useState<'idle' | 'sending' | 'done' | 'failed'>('idle');
   const droneRef = useRef<HTMLElement>(null);
-  const doneRef = useRef<HTMLDivElement>(null);
   const titleRef = useRef<HTMLHeadingElement>(null);
-  const requestedNow = useRef(false);
 
-  // Worked out in the browser so a page built earlier can't show old dates
-  useEffect(() => {
-    setDays(visitDays());
-    titleRef.current?.focus({ preventScroll: true });
-  }, []);
-
-  // The form is gone after a request, so take people to the confirmation
-  useEffect(() => {
-    if (visit === 'done' && requestedNow.current) doneRef.current?.focus();
-  }, [visit]);
+  useEffect(() => titleRef.current?.focus({ preventScroll: true }), []);
 
   const withUtility = (text: string) => {
     const filled = text.replace('{utility}', utility);
@@ -133,30 +81,11 @@ export default function PriceChangesStep({
     window.setTimeout(() => droneRef.current?.scrollIntoView({ behavior: calm ? 'auto' : 'smooth', block: 'start' }), 250);
   };
 
-  const requestVisit = async (event: FormEvent) => {
-    event.preventDefault();
-    if (visit === 'sending') return;
-    if (!day || !time) {
-      setVisit('missing');
-      return;
-    }
-    setVisit('sending');
-    requestedNow.current = true;
-    setVisit((await succeeded(() => onRequestVisit(day, time))) ? 'done' : 'failed');
-  };
-
   const sendEstimate = async () => {
     if (send === 'sending') return;
     setSend('sending');
-    setSend((await succeeded(onSendEstimate)) ? 'done' : 'failed');
+    setSend((await onSendEstimate().catch(() => false)) ? 'done' : 'failed');
   };
-
-  const callLink = <a href={call} className={`whitespace-nowrap font-bold underline underline-offset-4 ${FOCUS}`}>{phone}</a>;
-  const standInTag = bookingIsStandIn && showStandInNote && (
-    <p className="mx-auto w-fit rounded-lg bg-yellow-300 px-3 py-2 text-center text-sm font-bold text-gray-900">
-      Test version: no calendar yet
-    </p>
-  );
 
   return (
     <div className="step-enter">
@@ -231,63 +160,7 @@ export default function PriceChangesStep({
           ))}
         </ul>
 
-        {visit === 'done' ? (
-          <div className="mt-10">
-            <div ref={doneRef} tabIndex={-1} role="status" className="mx-auto max-w-2xl scroll-mt-24 rounded-2xl bg-green-50 px-5 py-9 text-center outline-none">
-              <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-green-600 text-white"><Check className="h-8 w-8" /></span>
-              <p className="mt-4 break-words text-balance text-3xl font-black text-gray-900">{firstName ? `Got it, ${firstName}.` : 'Got it.'}</p>
-              <p className="mt-2 text-balance text-xl font-bold text-green-800">
-                {formatDay(day, { weekday: 'long', month: 'long', day: 'numeric' }).replace(/ (\d+)$/, '\u00a0$1')} in the {time.toLowerCase()}
-              </p>
-              <p className="mt-2 text-lg text-gray-700">We&apos;ll be in touch to confirm.</p>
-            </div>
-            {standInTag && <div className="mt-4">{standInTag}</div>}
-          </div>
-        ) : (
-          <form onSubmit={requestVisit} className="mx-auto mt-10 max-w-2xl" noValidate>
-            <fieldset disabled={visit === 'sending'}>
-              <legend className="w-full text-center text-2xl font-bold text-gray-900">Pick a day</legend>
-              <div className="mt-4 grid min-h-[9.5rem] grid-cols-3 gap-2 sm:min-h-[4.75rem] sm:grid-cols-6">
-                {days.map((option) => (
-                  <label key={option} className="relative">
-                    <input
-                      type="radio" name="pc-day" value={option} checked={day === option} className="peer sr-only"
-                      aria-label={formatDay(option, { weekday: 'long', month: 'long', day: 'numeric' })}
-                      onChange={() => { setDay(option); setVisit('idle'); }}
-                    />
-                    <span className={`${CHOICE} h-[4.5rem] flex-col`}>
-                      <span className="text-lg font-bold leading-tight">{formatDay(option, { weekday: 'short' })}</span>
-                      <span className="text-[15px] leading-tight">{formatDay(option, { month: 'short', day: 'numeric' })}</span>
-                    </span>
-                  </label>
-                ))}
-              </div>
-            </fieldset>
-            <fieldset disabled={visit === 'sending'} className="mt-3">
-              <legend className="sr-only">Morning or afternoon</legend>
-              <div className="grid grid-cols-2 gap-2">
-                {TIMES.map((option) => (
-                  <label key={option} className="relative">
-                    <input
-                      type="radio" name="pc-time" value={option} checked={time === option} className="peer sr-only"
-                      onChange={() => { setTime(option); setVisit('idle'); }}
-                    />
-                    <span className={`${CHOICE} h-14 text-lg font-bold`}>{option}</span>
-                  </label>
-                ))}
-              </div>
-            </fieldset>
-
-            <button type="submit" aria-disabled={visit === 'sending'} className={`btn-primary mt-5 w-full !rounded-xl text-balance !px-3 !py-5 text-lg !font-bold sm:text-xl ${FOCUS}`}>
-              {visit === 'sending' ? <><span className="spinner" aria-hidden="true" />Sending</> : `${bookingIsStandIn ? 'Request' : 'Book'} my free drone visit`}
-            </button>
-            <div role="alert" className="text-balance text-center text-lg font-semibold">
-              {visit === 'missing' && <p className="mt-3 text-gray-900">{day ? 'Pick morning or afternoon.' : time ? 'Pick a day first.' : 'Pick a day and a time first.'}</p>}
-              {visit === 'failed' && <p className="mt-3 text-red-700">That didn&apos;t go through. Call us and we&apos;ll set it up. {callLink}</p>}
-            </div>
-            {standInTag && <div className="mt-4">{standInTag}</div>}
-          </form>
-        )}
+        <VisitPicker firstName={firstName} phone={phone} visit={visit} testNote={testNote} onChoose={onChooseVisit} />
       </section>
 
       <div className="mt-10 flex flex-col items-center text-center text-gray-600">

@@ -4,6 +4,7 @@ import { BRAND } from '@/lib/calculator-config';
 import { getUtilityRate } from '@/lib/estimate';
 import type { LeadEvent } from '@/lib/lead-steps';
 import { furthest, saveLead } from '@/lib/save-lead';
+import { maineDay, maineTime, VisitChoice } from '@/lib/visit-times';
 import type { CalculatorData } from '@/types/calculator';
 import PriceChangesStep from './steps/PriceChangesStep';
 
@@ -16,6 +17,18 @@ export default function PriceChanges() {
     const { ok } = await saveLead(event, { ...data, ...news }, retry);
     if (ok) updateData({ ...news, leadSaved: true, furthestStep: furthest(data.furthestStep, event) });
     return ok;
+  };
+
+  const chooseVisit = async (choice: VisitChoice) => {
+    const picked = 'visitStart' in choice
+      ? { visitStart: choice.visitStart, visitDay: maineDay(choice.visitStart), visitTime: maineTime(choice.visitStart) }
+      : { ...choice, visitStart: '' };
+    const { ok, visit } = await saveLead('visit_requested', { ...data, ...picked });
+    if (visit === 'taken') return visit;
+    if (!ok) return 'failed';
+    const visitStatus = visit ?? 'requested';
+    updateData({ ...picked, visitStatus, leadSaved: true, furthestStep: furthest(data.furthestStep, 'visit_requested') });
+    return visitStatus;
   };
 
   // A second quick tap must not step back past the estimate and off the site
@@ -31,19 +44,17 @@ export default function PriceChanges() {
       utility={getUtilityRate(data.utility, data.zip).label}
       firstName={data.firstName}
       usedOwnRoof={data.roof !== null}
-      requested={data.visitDay && data.visitTime ? { day: data.visitDay, time: data.visitTime } : null}
+      visit={data.visitDay && data.visitTime ? { day: data.visitDay, time: data.visitTime, status: data.visitStatus || 'requested' } : null}
       phone={BRAND.phone}
       materials={data.materialsChoice}
       canText={data.textConsent}
-      // No calendar is connected yet, so a visit is a request that someone has to confirm
-      bookingIsStandIn
-      showStandInNote={process.env.SITE_ENV !== 'production'}
+      testNote={process.env.SITE_ENV !== 'production'}
       onBack={goBack}
       onPickMaterials={(materialsChoice) => {
         updateData({ materialsChoice });
         void save('materials_chosen', { materialsChoice }, true);
       }}
-      onRequestVisit={(visitDay, visitTime) => save('visit_requested', { visitDay, visitTime })}
+      onChooseVisit={chooseVisit}
       onSendEstimate={() => save('estimate_requested', {})}
     />
   );
